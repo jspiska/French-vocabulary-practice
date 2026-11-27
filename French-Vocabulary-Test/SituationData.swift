@@ -1,0 +1,188 @@
+import Foundation
+
+struct SituationScenario: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let icon: String
+    let introduction: String
+    let steps: [SituationStep]
+
+    var promptCount: Int { steps.reduce(0) { $0 + $1.prompts.count } }
+}
+
+struct SituationStep: Identifiable {
+    let title: String
+    let guide: String
+    let prompts: [SituationPrompt]
+
+    var id: String { title }
+}
+
+struct SituationPrompt: Identifiable {
+    let id: String
+    let questionFrench: String
+    let cueEnglish: String
+    let answerFrench: String
+    let alternatives: [String]
+}
+
+enum SituationData {
+    static let all: [SituationScenario] = [hotel, restaurant]
+
+    private static let hotel = SituationScenario(
+        id: "hotel",
+        title: "Hotel",
+        subtitle: "Check in, ask for help, and check out",
+        icon: "building.2.fill",
+        introduction: "Follow your hotel stay from the front desk to saying goodbye. Listen to the French, read the situation cue, and type what you would say.",
+        steps: [
+            SituationStep(title: "Arriving at the front desk", guide: "Greet the receptionist, then explain whether you have a booking.", prompts: [
+                turn("hotel-greeting", "Bonjour monsieur, je peux vous aider ?", "Say good evening.", "Bonsoir."),
+                turn("hotel-reservation", "Vous avez une réservation ?", "Yes, I have a reservation under the name [name].", "Oui, j'ai une réservation au nom de [name]."),
+                turn("hotel-no-reservation", "Bonsoir, vous avez réservé ?", "You didn't book. Ask if they have a room for tonight.", "Vous avez une chambre pour ce soir ?"),
+                turn("hotel-nights", "Pour combien de nuits ?", "For three nights.", "Pour trois nuits."),
+                turn("hotel-people", "Pour combien de personnes ?", "For two people.", "Pour deux personnes.")
+            ]),
+            SituationStep(title: "Checking in", guide: "Hand over your documents and confirm the room and floor.", prompts: [
+                turn("hotel-passport", "Votre passeport, s'il vous plaît.", "Here you go.", "Voilà."),
+                turn("hotel-card", "Et une carte bancaire pour la garantie.", "Of course, here's my card.", "Bien sûr, voici ma carte."),
+                turn("hotel-floor", "Vous êtes dans la chambre 312, au troisième étage.", "Thank you.", "Merci.")
+            ]),
+            SituationStep(title: "Questions at check-in", guide: "Ask about breakfast, Wi-Fi, checkout, and practical details.", prompts: [
+                turn("hotel-breakfast-time", "Vous avez une question sur le petit-déjeuner ?", "Ask what time breakfast is served.", "Le petit-déjeuner est servi à quelle heure ?"),
+                turn("hotel-breakfast-included", "Vous avez une question sur le petit-déjeuner ?", "Ask whether breakfast is included.", "Le petit-déjeuner est compris ?"),
+                turn("hotel-wifi", "Vous avez des questions sur les services de l'hôtel ?", "Ask what the Wi-Fi password is.", "Quel est le code wifi ?"),
+                turn("hotel-checkout-time", "Vous avez des questions sur le départ ?", "Ask what time checkout is.", "Le départ est à quelle heure ?"),
+                turn("hotel-elevator", "Vous cherchez quelque chose ?", "Ask where the elevator is.", "Où est l'ascenseur ?"),
+                turn("hotel-parking", "Vous avez besoin d'autre chose ?", "Ask if there is parking.", "Il y a un parking ?"),
+                turn("hotel-luggage", "Vous pouvez monter mes bagages ?", "Ask if they can bring your luggage up.", "Vous pouvez monter mes bagages ?")
+            ]),
+            SituationStep(title: "Problems with the room", guide: "Politely explain a problem to the front desk.", prompts: [
+                turn("hotel-air-conditioning", "Quel est le problème dans votre chambre ?", "The air conditioning doesn't work.", "La climatisation ne marche pas."),
+                turn("hotel-heating", "Quel est le problème dans votre chambre ?", "The heating doesn't work.", "Le chauffage ne marche pas."),
+                turn("hotel-hot-water", "Quel est le problème dans votre chambre ?", "There isn't any hot water.", "Il n'y a pas d'eau chaude."),
+                turn("hotel-key-card", "Quel est le problème dans votre chambre ?", "The key card doesn't work.", "La carte ne marche pas."),
+                turn("hotel-noisy", "Quel est le problème dans votre chambre ?", "The room is too noisy.", "La chambre est trop bruyante."),
+                turn("hotel-change-room", "Quel est le problème dans votre chambre ?", "Ask if you can change rooms.", "Est-ce que je peux changer de chambre ?"),
+                turn("hotel-towels", "Quel est le problème dans votre chambre ?", "There are towels missing.", "Il manque des serviettes.")
+            ]),
+            SituationStep(title: "Requests during your stay", guide: "Ask for an extra item or a service in a polite way.", prompts: [
+                turn("hotel-extra-towels", "Vous avez besoin de quelque chose ?", "Could I have extra towels?", "Est-ce que je pourrais avoir des serviettes supplémentaires ?"),
+                turn("hotel-pillow", "Vous avez besoin de quelque chose ?", "One more pillow, please.", "Un oreiller de plus, s'il vous plaît."),
+                turn("hotel-wakeup", "Vous avez besoin de quelque chose ?", "Can you give me a wake-up call at 7?", "Vous pouvez me réveiller à 7 heures ?"),
+                turn("hotel-no-cleaning", "Vous avez besoin de quelque chose ?", "No housekeeping today, thanks.", "Pas de ménage aujourd'hui, merci."),
+                turn("hotel-laundry", "Vous avez besoin de quelque chose ?", "Ask if there is a laundry service.", "Il y a un service de blanchisserie ?"),
+                turn("hotel-gym", "Vous avez besoin de quelque chose ?", "Ask where the gym is.", "Où est la salle de sport ?")
+            ]),
+            SituationStep(title: "Asking for help and directions", guide: "Get a taxi, a recommendation, or directions around town.", prompts: [
+                turn("hotel-taxi", "Je peux vous aider à vous déplacer ?", "Can you call me a taxi?", "Vous pouvez m'appeler un taxi ?"),
+                turn("hotel-restaurant", "Je peux vous aider à trouver un restaurant ?", "Can you recommend a good restaurant nearby?", "Vous me conseillez un bon restaurant près d'ici ?"),
+                turn("hotel-book-table", "Je peux vous aider à organiser votre soirée ?", "Can you book a table for us?", "Vous pouvez réserver une table pour nous ?"),
+                turn("hotel-directions", "Vous cherchez votre chemin ?", "Ask how to get to the train station.", "Comment je vais à la gare ?"),
+                turn("hotel-walk", "Vous cherchez votre chemin ?", "Ask if it's far on foot.", "C'est loin à pied ?"),
+                turn("hotel-metro", "Vous cherchez votre chemin ?", "Ask where the nearest metro station is.", "Où est la station de métro la plus proche ?"),
+                turn("hotel-map", "Vous cherchez votre chemin ?", "Ask if they have a city map.", "Vous avez un plan de la ville ?")
+            ]),
+            SituationStep(title: "Checking out", guide: "Settle your bill, confirm the charges, and ask about your luggage.", prompts: [
+                turn("hotel-checkout", "Bonjour, je voudrais régler ma note. Chambre 312.", "Hello, I'd like to settle my bill. Room 312.", "Bonjour, je voudrais régler ma note. Chambre 312."),
+                turn("hotel-minibar", "Vous avez pris quelque chose dans le minibar ?", "No, nothing.", "Non, rien."),
+                turn("hotel-all-good", "Tout s'est bien passé ?", "Yes, very well, thank you.", "Oui, très bien, merci."),
+                turn("hotel-invoice", "Je vous envoie la facture par e-mail ?", "Yes, please.", "Oui, s'il vous plaît."),
+                turn("hotel-same-card", "Vous payez avec la même carte ?", "Yes, with the same card.", "Oui, avec la même carte.")
+            ]),
+            SituationStep(title: "Leaving", guide: "Ask about your luggage if needed, then thank the receptionist and say goodbye.", prompts: [
+                turn("hotel-luggage-until-four", "Je peux laisser mes bagages jusqu'à 16 heures ?", "Can I leave my luggage until 4 p.m.?", "Je peux laisser mes bagages jusqu'à 16 heures ?"),
+                turn("hotel-goodbye", "Merci et bon voyage !", "Thank you, goodbye!", "Merci, au revoir !")
+            ])
+        ]
+    )
+
+    private static let restaurant = SituationScenario(
+        id: "restaurant",
+        title: "Restaurant",
+        subtitle: "Get a table, order, and pay",
+        icon: "fork.knife",
+        introduction: "Practice a restaurant visit in order, from walking in to paying. Listen to the server, read your reply cue, and type your response in French.",
+        steps: [
+            SituationStep(title: "Walking in", guide: "Greet the server and say whether you have a reservation.", prompts: [
+                turn("restaurant-greeting", "Bonsoir !", "Good evening!", "Bonsoir !"),
+                turn("restaurant-reservation", "Vous avez réservé ?", "Yes, I have a reservation under the name [name].", "Oui, j'ai une réservation au nom de [name]."),
+                turn("restaurant-table", "On peut vous installer ?", "Ask if they have a table for two.", "Vous avez une table pour deux ?"),
+                turn("restaurant-people", "Combien de personnes ?", "Two people.", "Deux personnes."),
+                turn("restaurant-terrace", "À l'intérieur ou en terrasse ?", "Inside, please.", "À l'intérieur, s'il vous plaît."),
+                turn("restaurant-wait", "Il faut attendre une dizaine de minutes.", "Okay, no problem.", "D'accord, pas de problème.")
+            ]),
+            SituationStep(title: "Sitting down and getting the menu", guide: "Take the menu and ask for help if you need it.", prompts: [
+                turn("restaurant-menu", "Voici la carte.", "Thanks.", "Merci."),
+                turn("restaurant-english-menu", "Vous avez besoin d'aide avec la carte ?", "Ask if they have an English menu.", "Vous avez une carte en anglais ?"),
+                turn("restaurant-what-is-this", "Vous avez une question sur la carte ?", "Ask what an item on the menu is.", "Qu'est-ce que c'est, le… ?")
+            ]),
+            SituationStep(title: "Drinks", guide: "Order drinks, including water or wine.", prompts: [
+                turn("restaurant-aperitif", "Vous désirez un apéritif ?", "Can I get something to drink?", "Je peux avoir quelque chose à boire ?"),
+                turn("restaurant-water", "Qu'est-ce que vous désirez boire ?", "A carafe of water, please.", "Une carafe d'eau, s'il vous plaît."),
+                turn("restaurant-wine", "Vous voulez du vin ?", "A glass of red wine.", "Un verre de vin rouge."),
+                turn("restaurant-beer", "Vous voulez une bière ?", "A draft beer.", "Une bière pression."),
+                turn("restaurant-still-sparkling", "Plate ou gazeuse ?", "Still, please.", "Plate, s'il vous plaît.")
+            ]),
+            SituationStep(title: "Ordering", guide: "Order a dish, ask for a recommendation, and mention special requests.", prompts: [
+                turn("restaurant-ready", "Vous avez choisi ?", "Not yet, a few more minutes, please.", "Pas encore, encore quelques minutes, s'il vous plaît."),
+                turn("restaurant-recommend", "Vous voulez une recommandation ?", "What do you recommend?", "Qu'est-ce que vous me conseillez ?"),
+                turn("restaurant-order-main", "Et pour le plat principal ?", "I'll have the steak-frites.", "Je vais prendre le steak-frites."),
+                turn("restaurant-companion", "Et pour votre femme ?", "For my wife, the salmon, please.", "Et pour ma femme, le saumon, s'il vous plaît."),
+                turn("restaurant-menu-deal", "Vous prenez la formule ?", "We'll take the starter and main course.", "On va prendre la formule entrée-plat."),
+                turn("restaurant-meat", "Quelle cuisson ?", "Medium, please.", "À point, s'il vous plaît."),
+                turn("restaurant-side", "Avec ça, frites ou salade ?", "With fries, please.", "Avec des frites, s'il vous plaît."),
+                turn("restaurant-allergy", "Vous avez une demande spéciale ?", "I'm allergic to nuts.", "Je suis allergique aux noix."),
+                turn("restaurant-no-sauce", "Vous voulez de la sauce ?", "No sauce, please.", "Sans sauce, s'il vous plaît."),
+                turn("restaurant-spicy", "C'est épicé ?", "Ask if it's spicy.", "C'est épicé ?")
+            ]),
+            SituationStep(title: "The food arrives", guide: "Respond to the server and get their attention politely if you need something.", prompts: [
+                turn("restaurant-enjoy", "Bon appétit !", "Thank you!", "Merci !"),
+                turn("restaurant-excusez", "Vous avez besoin de quelque chose ?", "Excuse me!", "Excusez-moi !"),
+                turn("restaurant-bread", "Vous voulez encore du pain ?", "More bread, please.", "Encore du pain, s'il vous plaît."),
+                turn("restaurant-no-cutlery", "Vous avez tout ce qu'il vous faut ?", "I don't have a knife or fork.", "Je n'ai pas de couteau ni de fourchette.")
+            ]),
+            SituationStep(title: "Checking in on you", guide: "Tell the server how everything is going.", prompts: [
+                turn("restaurant-everything-good", "Ça se passe bien ? Tout va bien ?", "Yes, very good, thanks. It's delicious!", "Oui, très bien, merci. C'est délicieux !"),
+                turn("restaurant-finished", "Vous avez terminé ?", "Yes, thank you. It was excellent.", "Oui, merci. C'était excellent.")
+            ]),
+            SituationStep(title: "Dessert and coffee", guide: "Choose dessert, coffee, or politely decline.", prompts: [
+                turn("restaurant-dessert", "Vous prenez un dessert ?", "Yes, I'll have the crème brûlée.", "Oui, je vais prendre la crème brûlée."),
+                turn("restaurant-dessert-choice", "Vous voulez choisir un dessert ?", "What desserts do you have?", "Qu'est-ce que vous avez comme desserts ?"),
+                turn("restaurant-coffee", "Vous voulez un café ?", "No thanks, just a coffee.", "Non merci, juste un café."),
+                turn("restaurant-later", "Vous voulez autre chose ?", "No thanks, that'll be all.", "Non merci, ça ira.")
+            ]),
+            SituationStep(title: "Asking for the check", guide: "In France, ask for the check when you're ready; it won't usually arrive automatically.", prompts: [
+                turn("restaurant-check", "Vous voulez autre chose ?", "The check, please.", "L'addition, s'il vous plaît.")
+            ]),
+            SituationStep(title: "Paying", guide: "Say how you'd like to pay and respond to the card machine prompts.", prompts: [
+                turn("restaurant-payment", "Vous payez comment ? Par carte ?", "By card, please.", "Par carte, s'il vous plaît."),
+                turn("restaurant-cash", "Vous payez par carte ?", "In cash.", "En espèces."),
+                turn("restaurant-separate", "Vous payez ensemble ?", "Can we pay separately?", "On peut payer séparément ?"),
+                turn("restaurant-contactless", "Vous pouvez insérer votre carte.", "Contactless.", "Sans contact."),
+                turn("restaurant-ticket", "Vous voulez le ticket ?", "Yes, please.", "Oui, merci.")
+            ]),
+            SituationStep(title: "Leaving", guide: "Thank the server and say goodbye.", prompts: [
+                turn("restaurant-goodbye", "Merci, bonne soirée !", "Thank you, you too. Goodbye!", "Merci, à vous aussi ! Au revoir !"),
+                turn("restaurant-delicious", "Vous avez aimé ?", "Thanks, it was really good!", "Merci, c'était très bon !")
+            ])
+        ]
+    )
+
+    private static func turn(
+        _ id: String,
+        _ questionFrench: String,
+        _ cueEnglish: String,
+        _ answerFrench: String,
+        alternatives: [String] = []
+    ) -> SituationPrompt {
+        SituationPrompt(
+            id: id,
+            questionFrench: questionFrench,
+            cueEnglish: cueEnglish,
+            answerFrench: answerFrench,
+            alternatives: alternatives
+        )
+    }
+}

@@ -1,0 +1,128 @@
+import Foundation
+
+struct SentenceExercise: Identifiable {
+    let prompt: String
+    let prefix: String
+    let answer: String
+    let suffix: String
+    let alternatives: [String]
+
+    var id: String { "\(prompt)-\(answer)" }
+    var french: String {
+        [prefix, answer, suffix].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+enum SentenceData {
+    static let all: [SentenceExercise] = [
+        exercise("You order for me.", "Vous", "commandez", "pour moi."),
+        exercise("They don't thank everyone.", "Ils ne", "remercient", "pas tout le monde."),
+        exercise("They never refuse.", "Ils ne", "refusent", "jamais."),
+        exercise("Her son lives with us.", "Son fils", "habite", "chez nous."),
+        exercise("They're introducing my father to their friends.", "Ils", "présentent", "mon père à leurs amis."),
+        exercise("You guys are visiting the museum tomorrow morning.", "Vous", "visitez", "le musée demain matin."),
+        exercise("She meets nice people everywhere.", "Elle", "rencontre", "des gens sympathiques partout."),
+        exercise("The professor explains the rules well.", "Le professeur", "explique", "bien les règles."),
+        exercise("They're entering the classroom now.", "Ils", "entrent", "dans la salle de classe maintenant."),
+        exercise("That student dares to ask a lot.", "Cet étudiant", "ose", "demander beaucoup."),
+        exercise("I'm going back home after dinner.", "Je", "rentre", "après le dîner."),
+        exercise("They spend the money.", "Ils", "dépensent", "l'argent."),
+        exercise("I don't hate movies.", "Je ne", "déteste", "pas les films."),
+        exercise("My aunt is bringing the cake.", "Ma tante", "apporte", "le gâteau."),
+        exercise("We don't dance in class.", "Nous ne", "dansons", "pas en classe."),
+        exercise("Breakfast is starting soon.", "Le petit-déjeuner", "commence", "bientôt."),
+        exercise("I'm deciding this afternoon.", "Je", "décide", "cet après-midi."),
+        exercise("He often thinks of me.", "Il", "pense", "souvent à moi."),
+        exercise("I cross the avenue there.", "Je", "traverse", "l'avenue là-bas."),
+        exercise("Let's leave the glasses on the table for her.", "Laissons les verres", "sur", "la table pour elle."),
+        exercise("They dream of a new car.", "Ils", "rêvent", "d'une nouvelle voiture."),
+        exercise("I'm not giving my money to that man.", "Je ne donne pas mon argent", "à", "cet homme."),
+        exercise("She doesn't find her book.", "Elle ne", "trouve", "pas son livre."),
+        exercise("We accept your questions.", "Nous", "acceptons", "vos questions."),
+        exercise("Our guests are arriving tomorrow.", "Nos invités", "arrivent", "demain."),
+        exercise("He's looking at my daughter.", "Il", "regarde", "ma fille."),
+        exercise("Let's talk about your problems now.", "Parlons", "de", "tes problèmes maintenant."),
+        exercise("These computers don't work.", "Ces ordinateurs ne", "marchent", "pas."),
+        exercise("We always listen to music.", "Nous", "écoutons", "toujours de la musique."),
+        exercise("They help the students.", "Ils", "aident", "les étudiants."),
+        exercise("I don't eat in the morning.", "Je ne", "mange", "pas le matin."),
+        exercise("That lady wears a hat in the subway.", "Cette dame", "porte", "un chapeau dans le métro."),
+        exercise("You're not renting your room.", "Tu ne", "loues", "pas ta chambre."),
+        exercise("They use these chairs for the party.", "Ils", "utilisent", "ces chaises pour la fête."),
+        exercise("We adore their dog.", "Nous", "adorons", "leur chien."),
+        exercise("They're playing with the kids.", "Ils", "jouent", "avec les enfants."),
+        exercise("We often spend the morning at home.", "Nous", "passons", "souvent le matin à la maison."),
+        exercise("His wife closes the window.", "Sa femme", "ferme", "la fenêtre."),
+        exercise("The professor continues the lesson.", "Le professeur", "continue", "la leçon."),
+        exercise("We appreciate your help.", "Nous", "apprécions", "ton aide."),
+        exercise("My mother is showing the garden to her sister.", "Ma mère", "montre", "le jardin à sa sœur."),
+        exercise("They sing for me.", "Ils", "chantent", "pour moi."),
+        exercise("My family is visiting the city this week.", "Ma famille", "visite", "la ville cette semaine."),
+        exercise("I'm looking for my friends.", "Je", "cherche", "mes amis."),
+        exercise("They're having lunch with us.", "Ils", "déjeunent", "avec nous."),
+        exercise("She's keeping your bag.", "Elle", "garde", "ton sac."),
+        exercise("We're inviting the neighbors.", "Nous", "invitons", "les voisins."),
+        exercise("My husband asks for the check.", "Mon mari", "demande", "l'addition."),
+        exercise("We always forget the bread.", "Nous", "oublions", "toujours le pain."),
+        exercise("We are meeting my parents tonight.", "Nous", "retrouvons", "mes parents ce soir."),
+        exercise("They meet up with their mother at noon.", "Ils", "retrouvent", "leur mère à midi."),
+        exercise("We leave more tips for the waiter.", "Nous", "dépensons", "plus pour le serveur."),
+        exercise("She gives too much work to my friend.", "Elle", "donne", "beaucoup de travail à mon ami."),
+        exercise("That dress is not dancing with anybody.", "Elle ne", "danse", "avec personne."),
+        exercise("My daughter never eats her vegetables.", "Ma fille ne", "mange", "jamais ses légumes."),
+        exercise("We're going back home after the end of the movie.", "Nous", "retournons", "à la maison après la fin du film."),
+        exercise("You already decide today?", "Tu", "décides", "déjà aujourd'hui."),
+        exercise("Are they inviting the neighbors to dinner tomorrow?", "Ils", "invitent", "les voisins à dîner demain."),
+        exercise("We don't appreciate that letter.", "Nous n'", "apprécions", "pas cette lettre."),
+        exercise("The match starts in an hour.", "Le match de football", "commence", "dans une heure."),
+        exercise("Tomorrow he's presenting the new team.", "Demain il", "présente", "la nouvelle équipe."),
+        exercise("What are you looking for?", "Que", "cherches", "-tu."),
+        exercise("Your children never watch TV.", "Vos enfants ne", "regardent", "jamais les programmes de télé."),
+        exercise("How are the problems continuing?", "Comment les problèmes", "continuent", "-ils."),
+        exercise("We don't meet anyone during our vacation.", "Nous ne", "rencontrons", "personne pendant nos vacances."),
+        exercise("Do you order for your parents?", "Tu", "commandes", "pour tes parents."),
+        exercise("Why do you refuse to come with us?", "Pourquoi", "refuses", "-tu de venir avec nous."),
+        exercise("They're renting the room for a few weeks.", "Ils", "louent", "la chambre pendant quelques semaines."),
+        exercise("Your brother sings better than you.", "Ton frère", "chante", "mieux que toi."),
+        exercise("Who is bringing the bottles tonight?", "Qui", "apporte", "les bouteilles ce soir."),
+        exercise("You often use that printer?", "Vous", "utilisez", "souvent cette imprimante."),
+        exercise("I never find my gray scarf.", "Je ne", "trouve", "jamais mon manteau gris."),
+        exercise("Does it really help enough?", "Aide", "-t-il", "vraiment assez."),
+        exercise("No one is carrying his umbrella.", "Personne ne", "porte", "son parapluie."),
+        exercise("We don't accept your checks anymore.", "Nous n'", "acceptons", "plus vos chèques."),
+        exercise("At my advice, your father does not ask for much.", "À mon avis, ton père ne", "demande", "pas beaucoup."),
+        exercise("Every Sunday, my parents have lunch with the whole family.", "Chaque dimanche, mes parents", "déjeunent", "avec toute la famille."),
+        exercise("How much do you make during the summer?", "Combien", "gagnes", "-tu pendant l'été."),
+        exercise("She never closes her book.", "Elle ne", "ferme", "jamais son livre."),
+        exercise("When are you starting the new project?", "Quand", "commences", "-tu le nouveau projet."),
+        exercise("We're crossing the square here.", "Nous", "traversons", "la place ici."),
+        exercise("He really adores babies.", "Il", "adore", "vraiment les bébés."),
+        exercise("Let's keep their computers.", "Gardons", "leurs", "ordinateurs."),
+        exercise("My sister sometimes dreams of him.", "Ma sœur", "rêve", "quelquefois de lui."),
+        exercise("The professor doesn't explain that rule well.", "Le professeur n'", "explique", "pas bien cette règle."),
+        exercise("We're already living with them.", "Nous", "habitons", "déjà chez eux."),
+        exercise("Let's thank your colleagues for their help.", "Remercions", "tes", "collègues de leur aide."),
+        exercise("They always forget their bicycles in the park.", "Ils", "oublient", "toujours leurs vélos dans le parc."),
+        exercise("You leave the toys in our son's bedroom.", "Vous", "laissez", "les jouets dans la chambre de notre fils."),
+        exercise("My friend has as many books as I do.", "Mon ami", "a", "autant de livres que moi."),
+        exercise("You want a little milk in your cup of tea?", "Vous voulez", "un", "peu de lait dans votre tasse de thé."),
+        exercise("Her parents have more trees in their garden than we do.", "Ses parents ont", "plus", "d'arbres dans leur jardin que nous."),
+        exercise("His sister doesn't need more shoes.", "Sa sœur n'a pas besoin", "de", "plus de chaussures."),
+        exercise("You don't give enough exercises to the kids.", "Tu ne donnes pas assez", "d'", "exercices aux enfants."),
+        exercise("They eat fish too many times.", "Ils mangent", "du", "poisson trop souvent."),
+        exercise("We give a few pieces of cake to our neighbor.", "Nous donnons quelques morceaux", "de", "gâteau à notre voisin."),
+        exercise("Does your son want more bread?", "Ton fils veut", "plus", "de pain."),
+        exercise("You spend the afternoon with these people.", "Vous passez l'après-midi", "avec", "ces gens."),
+        exercise("I have a plate of cheese for you.", "J'ai", "une", "assiette de fromage pour vous."),
+        exercise("You eat too much sugar.", "Tu manges", "trop", "de sucre."),
+        exercise("His father makes a lot of money.", "Son père gagne", "beaucoup", "d'argent."),
+        exercise("Do you want a few slices of bread for breakfast?", "Voulez-vous quelques tranches", "de", "pain pour le petit-déjeuner."),
+        exercise("We want to discuss several problems with him.", "Nous voulons discuter", "de", "plusieurs problèmes avec lui."),
+        exercise("Look how much television he watches.", "Regarde combien", "de", "télévision il regarde."),
+        exercise("My friend counts on all of my books.", "Mon ami compte sur", "tous", "mes livres.")
+    ]
+
+    private static func exercise(_ prompt: String, _ prefix: String, _ answer: String, _ suffix: String) -> SentenceExercise {
+        SentenceExercise(prompt: prompt, prefix: prefix, answer: answer, suffix: suffix, alternatives: [])
+    }
+}
