@@ -63,8 +63,6 @@ struct ContentView: View {
     @State private var irregularDidFinish = false
     @State private var irregularCorrectCount = 0
     @State private var irregularMissed: [IrregularVerbExercise] = []
-    @State private var showSplash = true
-
     private var groupSize: Int { [10, 20, 30].contains(batchSize) ? batchSize : 20 }
     private var palette: Palette { Palette(isDark: colorScheme == .dark) }
     private var selectedVoice: FrenchVoice { FrenchVoice(rawValue: savedVoice) ?? .woman }
@@ -124,11 +122,6 @@ struct ContentView: View {
                     .background(palette.background.opacity(0.96))
             }
 
-            if showSplash {
-                splashView
-                    .transition(.opacity)
-                    .zIndex(10)
-            }
         }
         .onAppear {
             focusedInput = nil
@@ -136,12 +129,10 @@ struct ContentView: View {
             if sentenceFullOrder.isEmpty {
                 startSentenceGroup(0)
             }
-            dismissKeyboard()
-            Task {
-                try? await Task.sleep(for: .seconds(1.8))
-                withAnimation(.easeOut(duration: 0.55)) {
-                    showSplash = false
-                }
+            Task { @MainActor in
+                await Task.yield()
+                focusedInput = nil
+                dismissKeyboard()
             }
         }
         .onDisappear {
@@ -152,66 +143,6 @@ struct ContentView: View {
                 speechInput.cancel()
             }
         }
-    }
-
-    private var splashView: some View {
-        ZStack {
-            palette.background
-
-            VStack(spacing: 0) {
-                Spacer()
-
-                ZStack {
-                    Circle()
-                        .stroke(palette.accent.opacity(0.16), lineWidth: 1)
-                        .frame(width: 190, height: 190)
-
-                    Circle()
-                        .stroke(palette.accent.opacity(0.10), lineWidth: 1)
-                        .frame(width: 230, height: 230)
-
-                    VStack(spacing: 14) {
-                        Image(systemName: "character.book.closed.fill")
-                            .font(.system(size: 31, weight: .semibold))
-                            .foregroundStyle(palette.accentInk)
-                            .frame(width: 72, height: 72)
-                            .background(palette.accent)
-                            .clipShape(RoundedRectangle(cornerRadius: 22))
-
-                        VStack(spacing: 5) {
-                            Text("FRENCH")
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                .tracking(5)
-                                .foregroundStyle(palette.muted)
-                            Text("Vocabulaire")
-                                .font(.system(size: 38, weight: .semibold, design: .serif))
-                                .foregroundStyle(palette.ink)
-                        }
-                    }
-                }
-
-                Spacer()
-
-                VStack(spacing: 8) {
-                    HStack(spacing: 7) {
-                        Text("bonjour")
-                        Circle().fill(palette.accent).frame(width: 4, height: 4)
-                        Text("pratique")
-                        Circle().fill(palette.accent).frame(width: 4, height: 4)
-                        Text("progrès")
-                    }
-                    .font(.system(size: 12, weight: .medium, design: .serif))
-                    .foregroundStyle(palette.muted)
-
-                    ProgressView()
-                        .tint(palette.accent)
-                        .scaleEffect(0.78)
-                }
-                .padding(.bottom, 46)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
     }
 
     private var practiceTabs: some View {
