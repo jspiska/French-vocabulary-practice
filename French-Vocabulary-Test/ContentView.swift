@@ -2,10 +2,14 @@ import AVFoundation
 import Combine
 import Speech
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct ContentView: View {
     @AppStorage("vocabulary.word-set") private var savedWordSet = "v"
     @AppStorage("vocabulary.auto-speak") private var autoSpeak = true
+    @AppStorage("vocabulary.batch-size") private var batchSize = 20
     @AppStorage("learner.name") private var learnerName = ""
     @AppStorage("speech.voice") private var savedVoice = FrenchVoice.woman.rawValue
     @AppStorage("speech.pace") private var savedPace = SpeechPace.intermediate.rawValue
@@ -59,8 +63,9 @@ struct ContentView: View {
     @State private var irregularDidFinish = false
     @State private var irregularCorrectCount = 0
     @State private var irregularMissed: [IrregularVerbExercise] = []
+    @State private var showSplash = true
 
-    private let groupSize = 20
+    private var groupSize: Int { [10, 20, 30].contains(batchSize) ? batchSize : 20 }
     private var palette: Palette { Palette(isDark: colorScheme == .dark) }
     private var selectedVoice: FrenchVoice { FrenchVoice(rawValue: savedVoice) ?? .woman }
     private var selectedPace: SpeechPace { SpeechPace(rawValue: savedPace) ?? .intermediate }
@@ -82,45 +87,61 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                titleBar
+        ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    titleBar
 
-                switch practiceTab {
-                case .words:
-                    wordsPractice
-                case .sentences:
-                    sentencesPractice
-                case .irregular:
-                    irregularVerbsPractice
-                case .situations:
-                    situationsPractice
-                case .settings:
-                    settingsPractice
+                    switch practiceTab {
+                    case .words:
+                        wordsPractice
+                    case .sentences:
+                        sentencesPractice
+                    case .irregular:
+                        irregularVerbsPractice
+                    case .situations:
+                        situationsPractice
+                    case .settings:
+                        settingsPractice
+                    }
                 }
-            }
-            .frame(maxWidth: 560, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 28)
-            .padding(.bottom, 48)
-            .frame(maxWidth: .infinity)
-        }
-        .background(palette.background.ignoresSafeArea())
-        .onTapGesture {
-            focusedInput = nil
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            practiceTabs
+                .frame(maxWidth: 560, alignment: .leading)
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                .background(palette.background.opacity(0.96))
+                .padding(.top, 28)
+                .padding(.bottom, 48)
+                .frame(maxWidth: .infinity)
+            }
+            .background(palette.background.ignoresSafeArea())
+            .onTapGesture {
+                focusedInput = nil
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                practiceTabs
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                    .background(palette.background.opacity(0.96))
+            }
+
+            if showSplash {
+                splashView
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
         }
         .onAppear {
+            focusedInput = nil
             selectSet(WordSet(rawValue: savedWordSet) ?? .verbs)
             if sentenceFullOrder.isEmpty {
                 startSentenceGroup(0)
+            }
+            dismissKeyboard()
+            Task {
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.easeOut(duration: 0.55)) {
+                    showSplash = false
+                }
             }
         }
         .onDisappear {
@@ -131,6 +152,66 @@ struct ContentView: View {
                 speechInput.cancel()
             }
         }
+    }
+
+    private var splashView: some View {
+        ZStack {
+            palette.background
+
+            VStack(spacing: 0) {
+                Spacer()
+
+                ZStack {
+                    Circle()
+                        .stroke(palette.accent.opacity(0.16), lineWidth: 1)
+                        .frame(width: 190, height: 190)
+
+                    Circle()
+                        .stroke(palette.accent.opacity(0.10), lineWidth: 1)
+                        .frame(width: 230, height: 230)
+
+                    VStack(spacing: 14) {
+                        Image(systemName: "character.book.closed.fill")
+                            .font(.system(size: 31, weight: .semibold))
+                            .foregroundStyle(palette.accentInk)
+                            .frame(width: 72, height: 72)
+                            .background(palette.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 22))
+
+                        VStack(spacing: 5) {
+                            Text("FRENCH")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .tracking(5)
+                                .foregroundStyle(palette.muted)
+                            Text("Vocabulaire")
+                                .font(.system(size: 38, weight: .semibold, design: .serif))
+                                .foregroundStyle(palette.ink)
+                        }
+                    }
+                }
+
+                Spacer()
+
+                VStack(spacing: 8) {
+                    HStack(spacing: 7) {
+                        Text("bonjour")
+                        Circle().fill(palette.accent).frame(width: 4, height: 4)
+                        Text("pratique")
+                        Circle().fill(palette.accent).frame(width: 4, height: 4)
+                        Text("progrès")
+                    }
+                    .font(.system(size: 12, weight: .medium, design: .serif))
+                    .foregroundStyle(palette.muted)
+
+                    ProgressView()
+                        .tint(palette.accent)
+                        .scaleEffect(0.78)
+                }
+                .padding(.bottom, 46)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
     }
 
     private var practiceTabs: some View {
@@ -318,6 +399,26 @@ struct ContentView: View {
             .settingsCard(palette)
 
             VStack(alignment: .leading, spacing: 12) {
+                settingLabel("BATCH SIZE", icon: "rectangle.grid.1x2")
+                Text("Choose how many words or sentences appear in each practice batch.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.muted)
+                HStack(spacing: 10) {
+                    ForEach([10, 20, 30], id: \.self) { size in
+                        preferenceOption(
+                            title: "\(size)",
+                            subtitle: "per batch",
+                            icon: "number",
+                            selected: groupSize == size
+                        ) {
+                            setBatchSize(size)
+                        }
+                    }
+                }
+            }
+            .settingsCard(palette)
+
+            VStack(alignment: .leading, spacing: 12) {
                 settingLabel("FRENCH SPEAKER", icon: "waveform")
                 HStack(spacing: 10) {
                     preferenceOption(
@@ -459,7 +560,7 @@ struct ContentView: View {
             header
             progress
             card
-            Text("Missing accents are accepted but flagged. Nouns need their article (le, la, l' or les). Words come in groups of 20. Press Enter to check, Enter again for the next word. Hold the microphone to speak instead of typing. Tap the speaker to hear the French.")
+            Text("Missing accents are accepted but flagged. Nouns need their article (le, la, l' or les). Words come in groups of \(groupSize). Press Enter to check, Enter again for the next word. Hold the microphone to speak instead of typing. Tap the speaker to hear the French.")
                 .font(.system(size: 13))
                 .foregroundStyle(palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -475,7 +576,7 @@ struct ContentView: View {
             sentenceProgress
             sentenceCard
 
-            Text("Translate the English sentence into French. Add the missing word or words, or hold the microphone to speak. Sentences come in groups of 10.")
+            Text("Translate the English sentence into French. Add the missing word or words, or hold the microphone to speak. Sentences come in groups of \(groupSize).")
                 .font(.system(size: 13))
                 .foregroundStyle(palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -483,7 +584,7 @@ struct ContentView: View {
     }
 
     private var sentenceProgress: some View {
-        let count = max(1, (sentenceFullOrder.count + 9) / 10)
+        let count = max(1, (sentenceFullOrder.count + groupSize - 1) / groupSize)
         return VStack(spacing: 5) {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
@@ -638,7 +739,7 @@ struct ContentView: View {
         let total = max(sentenceDeck.count, 1)
         let percent = Int((Double(sentenceCorrectCount) / Double(total) * 100).rounded())
         let verdict = percent >= 90 ? "Excellent" : percent >= 70 ? "Good work" : percent >= 50 ? "Getting there" : "Worth another go"
-        let groupCount = max(1, (sentenceFullOrder.count + 9) / 10)
+        let groupCount = max(1, (sentenceFullOrder.count + groupSize - 1) / groupSize)
         let isLastGroup = sentenceGroupIndex >= groupCount - 1
 
         return VStack(spacing: 14) {
@@ -661,12 +762,12 @@ struct ContentView: View {
                         startSentenceGroup(0)
                     }
                 } else {
-                    completionButton("Next \(min(10, sentenceFullOrder.count - (sentenceGroupIndex + 1) * 10)) →", prominent: true) {
+                    completionButton("Next \(min(groupSize, sentenceFullOrder.count - (sentenceGroupIndex + 1) * groupSize)) →", prominent: true) {
                         startSentenceGroup(sentenceGroupIndex + 1)
                     }
                 }
 
-                completionButton("Repeat these \(min(10, sentenceFullOrder.count - sentenceGroupIndex * 10))", prominent: false) {
+                completionButton("Repeat these \(min(groupSize, sentenceFullOrder.count - sentenceGroupIndex * groupSize))", prominent: false) {
                     startSentenceGroup(sentenceGroupIndex)
                 }
 
@@ -1988,8 +2089,28 @@ struct ContentView: View {
         return ("", value)
     }
 
+    private func dismissKeyboard() {
+#if os(iOS)
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
+#endif
+    }
+
     private func words(for set: WordSet) -> [VocabWord] {
         VocabularyData.all.filter { set == .all || $0.category == set.rawValue }
+    }
+
+    private func setBatchSize(_ size: Int) {
+        guard size != batchSize else { return }
+        batchSize = size
+        groupIndex = 0
+        sentenceGroupIndex = 0
+        startGroup(0)
+        startSentenceGroup(0)
     }
 
     private func startIrregularVerb(_ lesson: IrregularVerbLesson) {
@@ -2084,11 +2205,11 @@ struct ContentView: View {
         if sentenceFullOrder.isEmpty {
             sentenceFullOrder = SentenceData.all.shuffled()
         }
-        let count = max(1, (sentenceFullOrder.count + 9) / 10)
+        let count = max(1, (sentenceFullOrder.count + groupSize - 1) / groupSize)
         sentenceGroupIndex = min(max(requestedIndex, 0), count - 1)
         sentenceIsReview = false
-        let start = sentenceGroupIndex * 10
-        let end = min(start + 10, sentenceFullOrder.count)
+        let start = sentenceGroupIndex * groupSize
+        let end = min(start + groupSize, sentenceFullOrder.count)
         runSentences(Array(sentenceFullOrder[start..<end]))
     }
 
