@@ -29,7 +29,127 @@ struct SituationPrompt: Identifiable {
 }
 
 enum SituationData {
-    static let all: [SituationScenario] = [hotel, restaurant]
+    static let all: [SituationScenario] = [hotel, restaurant, hostingGuests, cafePatisserie]
+
+    private static let hostingGuests = SituationScenario(
+        id: "hosting-guests",
+        title: "Hosting Guests",
+        subtitle: "Invite, welcome, serve, and say goodbye",
+        icon: "house.fill",
+        introduction: "Practice hosting friends or family from the invitation to saying goodbye. Listen to each line and type your response as the host.",
+        steps: [
+            SituationStep(title: "Inviting them", guide: "Invite one friend informally, or use vous for a group.", prompts: [
+                turn("host-free", "Tu es libre samedi soir ?", "Ask if they are free Saturday evening.", "Tu es libre samedi soir ?"),
+                turn("host-dinner", "Je peux venir dîner ?", "Invite them to dinner at your place.", "Je t'invite à dîner chez moi."),
+                turn("host-group", "On a hâte de venir !", "For a group, invite everyone to dinner.", "Je vous invite à dîner."),
+                turn("host-time", "À quelle heure ?", "Tell them to come around 7 p.m.", "Viens vers 19 heures."),
+                turn("host-bring", "Je peux apporter quelque chose ?", "Say they need bring nothing, just themselves.", "Non, rien, juste toi !")
+            ]),
+            SituationStep(title: "Greeting at the door", guide: "Welcome guests warmly and ask how they found the trip.", prompts: [
+                turn("host-greeting", "Salut, ça va ?", "Say hello and tell them to come in.", "Salut ! Entre, entre !"),
+                turn("host-group-entry", "Bonsoir !", "Welcome a group.", "Entrez !"),
+                turn("host-happy", "Bonjour !", "Say you are happy to see them.", "Je suis content de te voir !"),
+                turn("host-found", "C'est joli chez toi !", "Ask whether they found the place easily.", "Tu as trouvé facilement ?")
+            ]),
+            SituationStep(title: "Coats and settling in", guide: "Take their coat, offer the living room, and react to a gift.", prompts: [
+                turn("host-coat", "Bonjour, je suis là.", "Ask whether you can take their coat.", "Je prends ton manteau ?"),
+                turn("host-shoes", "Il fait bon ici.", "Tell them they can leave their shoes here.", "Tu peux laisser tes chaussures ici."),
+                turn("host-comfort", "Merci pour l'accueil !", "Tell them to make themselves at home.", "Fais comme chez toi !"),
+                turn("host-gift", "C'est pour toi.", "React politely to a gift.", "Oh, merci, il ne fallait pas !"),
+                turn("host-tour", "C'est quoi cette pièce ?", "Offer to show them around.", "Je te fais visiter ?")
+            ]),
+            SituationStep(title: "Drinks and the apéro", guide: "Offer drinks and snacks before dinner.", prompts: [
+                turn("host-drink", "Qu'est-ce que tu veux boire ?", "Ask what they would like to drink.", "Qu'est-ce que tu veux boire ?"),
+                turn("host-options", "Je peux avoir autre chose ?", "Offer wine, beer, and juice.", "J'ai du vin, de la bière, des jus."),
+                turn("host-help", "Où puis-je m'asseoir ?", "Tell everyone to get comfortable and help themselves.", "Installez-vous, servez-vous !"),
+                turn("host-cheers", "Santé !", "Toast by saying cheers.", "Santé !")
+            ]),
+            SituationStep(title: "Dinner", guide: "Call guests to the table and serve the meal.", prompts: [
+                turn("host-table", "C'est prêt ?", "Say dinner is ready.", "À table !"),
+                turn("host-seat", "Où est ma place ?", "Tell one guest to sit there.", "Assieds-toi là."),
+                turn("host-group-seat", "On peut s'asseoir ?", "Tell a group to sit down.", "Asseyez-vous."),
+                turn("host-bon-appetit", "Bon appétit !", "Wish everyone a good meal.", "Bon appétit !"),
+                turn("host-more", "Tu en veux encore ?", "Offer the guest more food.", "Tu en veux encore ?")
+            ]),
+            SituationStep(title: "Making conversation", guide: "Keep dinner conversation moving and react warmly.", prompts: [
+                turn("host-news", "Alors ?", "Ask what's new.", "Quoi de neuf ?"),
+                turn("host-family", "Comment va votre famille ?", "Ask how their family is.", "Comment va ta famille ?"),
+                turn("host-work", "Tu as vu le match ?", "Ask whether work is going well.", "Et le travail, ça se passe bien ?"),
+                turn("host-holidays", "Vous avez des projets ?", "Ask about plans for the holidays.", "Vous avez des projets pour les vacances ?"),
+                turn("host-repeat", "Je ne comprends pas.", "Ask them to repeat more slowly.", "Tu peux répéter plus lentement, s'il te plaît?")
+            ]),
+            SituationStep(title: "Dessert and coffee", guide: "Offer dessert, coffee, tea, or a digestif.", prompts: [
+                turn("host-dessert", "Qui veut du dessert ?", "Ask who wants dessert.", "Qui veut du dessert ?"),
+                turn("host-coffee", "Un café ou un thé ?", "Offer coffee or tea.", "Un café ? Un thé ?"),
+                turn("host-digestif", "Un digestif ?", "Offer a little after-dinner drink.", "Un petit digestif ?"),
+                turn("host-cheese", "On passe au fromage ?", "Ask whether you should move on to the cheese.", "On passe au fromage ?")
+            ]),
+            SituationStep(title: "Saying goodbye", guide: "Thank the guests and wish them a safe trip home.", prompts: [
+                turn("host-going", "Il est tard, on va y aller.", "Say they should stay a little longer.", "Déjà ? Restez encore un peu !"),
+                turn("host-thanks", "Merci pour cette super soirée !", "Thank them for coming.", "Merci d'être venus !"),
+                turn("host-home", "On rentre maintenant.", "Wish them a safe trip home.", "Rentrez bien !"),
+                turn("host-message", "Bonne nuit !", "Tell them to send a message when they arrive.", "Envoie-moi un message quand tu es arrivé."),
+                turn("host-again", "À bientôt !", "Suggest seeing them again soon.", "On se refait ça bientôt !")
+            ]),
+            SituationStep(title: "Guests staying over", guide: "Show them to their room and take care of practical details.", prompts: [
+                turn("host-room", "Où est ma chambre ?", "Show them their room.", "Voici ta chambre."),
+                turn("host-towels", "Où sont les serviettes ?", "Tell them where the towels are.", "Les serviettes sont dans la salle de bain."),
+                turn("host-wifi", "Quel est le code wifi ?", "Tell them the Wi-Fi password is on the fridge.", "Le code wifi est sur le frigo."),
+                turn("host-breakfast", "J'ai bien dormi.", "In the morning, say breakfast is ready.", "Le petit-déjeuner est prêt !")
+            ])
+        ]
+    )
+
+    private static let cafePatisserie = SituationScenario(
+        id: "cafe-patisserie",
+        title: "Café & Pâtisserie",
+        subtitle: "Enter, order pastries or coffee, pay, and leave",
+        icon: "cup.and.saucer.fill",
+        introduction: "Practice a complete bakery or café exchange, from greeting the staff to saying goodbye.",
+        steps: [
+            SituationStep(title: "Walking in", guide: "Greet the person behind the counter and wait until they serve you.", prompts: [
+                turn("cafe-hello", "Bonjour monsieur !", "Say hello to the staff.", "Bonjour !"),
+                turn("cafe-listen", "Monsieur ? Je vous écoute.", "Say that you are ready to order.", "Je voudrais quelque chose, s'il vous plaît.")
+            ]),
+            SituationStep(title: "Looking and asking", guide: "Ask about a pastry, flavor, recommendation, allergy, or price.", prompts: [
+                turn("cafe-what", "Qu'est-ce que c'est, ça ?", "Ask what an item is.", "Qu'est-ce que c'est, ça ?"),
+                turn("cafe-flavor", "C'est au chocolat.", "Ask what flavor it is.", "C'est quoi, le parfum ?"),
+                turn("cafe-recommend", "C'est la spécialité de la maison.", "Ask what they recommend.", "Qu'est-ce que vous me conseillez ?"),
+                turn("cafe-nuts", "Il y a des noix dedans ?", "Ask whether a pastry contains nuts.", "Il y a des noix dedans ?"),
+                turn("cafe-price", "C'est combien ?", "Ask how much it costs.", "C'est combien ?")
+            ]),
+            SituationStep(title: "Ordering", guide: "Order bread or pastries politely and answer follow-up questions.", prompts: [
+                turn("cafe-croissants", "Avec ceci ?", "Order a croissant and two pain au chocolat.", "Je voudrais un croissant et deux pains au chocolat, s'il vous plaît."),
+                turn("cafe-baguette", "Bien cuite ou pas trop cuite ?", "Ask for a baguette.", "Une baguette, s'il vous plaît."),
+                turn("cafe-point", "Vous voulez celui-ci ?", "Point to that one.", "Celle-là."),
+                turn("cafe-tart", "Une part ou une boîte ?", "Ask for a slice of tart.", "Une part de tarte, s'il vous plaît."),
+                turn("cafe-macarons", "Une boîte de six ?", "Ask for a box of six macarons.", "Une boîte de six macarons, s'il vous plaît."),
+                turn("cafe-all", "Avec ceci ?", "Answer that that's everything.", "Ce sera tout, merci."),
+                turn("cafe-bag", "Vous voulez un sac ?", "Decline or accept a bag.", "Non merci.")
+            ]),
+            SituationStep(title: "Ordering coffee", guide: "Choose the type of coffee and possible extras.", prompts: [
+                turn("cafe-coffee", "Qu'est-ce que je vous sers ?", "Order a coffee.", "Un café, s'il vous plaît."),
+                turn("cafe-creme", "Sur place ou à emporter ?", "Order a café crème.", "Un café crème, s'il vous plaît."),
+                turn("cafe-milk", "Avec du lait ?", "Ask for milk.", "Avec du lait, s'il vous plaît."),
+                turn("cafe-sugar", "Avec ceci ?", "Say no sugar.", "Sans sucre."),
+                turn("cafe-water", "Vous désirez autre chose ?", "Ask for a glass of water.", "Un verre d'eau, s'il vous plaît.")
+            ]),
+            SituationStep(title: "For here or to go", guide: "Choose whether to drink or eat on the premises.", prompts: [
+                turn("cafe-place", "Sur place ou à emporter ?", "Say you will stay.", "Sur place."),
+                turn("cafe-takeaway", "Sur place ou à emporter ?", "Say you will take it to go.", "À emporter.")
+            ]),
+            SituationStep(title: "Paying", guide: "Ask to pay and respond to the staff.", prompts: [
+                turn("cafe-total", "Ça fera huit euros cinquante.", "Ask whether you can pay by card.", "Je peux payer par carte ?"),
+                turn("cafe-card", "La carte, c'est à partir de dix euros.", "Say you will pay in cash.", "En espèces."),
+                turn("cafe-contactless", "Vous voulez payer ?", "Ask whether contactless works.", "Sans contact, ça marche ?"),
+                turn("cafe-ticket", "Vous voulez le ticket ?", "Say yes to the receipt.", "Oui, merci.")
+            ]),
+            SituationStep(title: "Leaving", guide: "Thank the staff and respond to their greeting.", prompts: [
+                turn("cafe-goodbye", "Merci, bonne journée !", "Thank them and say goodbye.", "Merci, vous aussi ! Au revoir !"),
+                turn("cafe-evening", "Merci, bonne soirée !", "Respond to a good evening.", "Merci, bonne soirée à vous aussi.")
+            ])
+        ]
+    )
 
     private static let hotel = SituationScenario(
         id: "hotel",

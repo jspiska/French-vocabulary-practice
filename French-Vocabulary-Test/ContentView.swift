@@ -49,6 +49,16 @@ struct ContentView: View {
     @State private var situationFeedback: Feedback?
     @State private var situationDidCheckAnswer = false
     @State private var situationDidFinish = false
+    @State private var selectedIrregularVerb: IrregularVerbLesson?
+    @State private var irregularPhase: IrregularVerbPhase = .explanation
+    @State private var irregularDeck: [IrregularVerbExercise] = []
+    @State private var irregularIndex = 0
+    @State private var irregularAnswer = ""
+    @State private var irregularFeedback: Feedback?
+    @State private var irregularDidCheckAnswer = false
+    @State private var irregularDidFinish = false
+    @State private var irregularCorrectCount = 0
+    @State private var irregularMissed: [IrregularVerbExercise] = []
 
     private let groupSize = 20
     private var palette: Palette { Palette(isDark: colorScheme == .dark) }
@@ -81,6 +91,8 @@ struct ContentView: View {
                     wordsPractice
                 case .sentences:
                     sentencesPractice
+                case .irregular:
+                    irregularVerbsPractice
                 case .situations:
                     situationsPractice
                 case .settings:
@@ -213,6 +225,10 @@ struct ContentView: View {
             feedback = sentenceDidCheckAnswer ? sentenceFeedback : nil
             isFinished = sentenceDidFinish
             hasProgress = sentenceCorrectCount + sentenceMissed.count > 0
+        case .irregular:
+            feedback = irregularDidCheckAnswer ? irregularFeedback : nil
+            isFinished = irregularDidFinish
+            hasProgress = irregularCorrectCount + irregularMissed.count > 0
         case .situations:
             feedback = situationDidCheckAnswer ? situationFeedback : nil
             isFinished = selectedSituation != nil && situationDidFinish
@@ -251,6 +267,11 @@ struct ContentView: View {
             guard !sentenceDeck.isEmpty else { return "Preparing sentences" }
             let current = min(sentenceIndex + 1, sentenceDeck.count)
             return "Sentences · \(current)/\(sentenceDeck.count) · \(sentenceCorrectCount) correct"
+        case .irregular:
+            guard let selectedIrregularVerb else { return "Choose an irregular verb" }
+            let current = irregularDidFinish ? irregularDeck.count : min(irregularIndex + 1, irregularDeck.count)
+            if irregularPhase == .explanation { return "\(selectedIrregularVerb.infinitive) · explanation" }
+            return "\(selectedIrregularVerb.infinitive) · \(current)/\(max(irregularDeck.count, 1)) · \(irregularCorrectCount) correct"
         case .situations:
             guard let selectedSituation else { return "Choose a situation to begin" }
             let answered = selectedSituation.steps.prefix(situationStepIndex)
@@ -686,6 +707,291 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var irregularVerbsPractice: some View {
+        if let lesson = selectedIrregularVerb {
+            irregularVerbWalkthrough(lesson)
+        } else {
+            irregularVerbPicker
+        }
+    }
+
+    private var irregularVerbPicker: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Choose an irregular verb")
+                .font(.system(size: 26, weight: .semibold, design: .serif))
+                .foregroundStyle(palette.ink)
+
+            Text("Learn the conjugation, listen to example sentences, then take a five-sentence test.")
+                .font(.system(size: 14))
+                .foregroundStyle(palette.muted)
+
+            ForEach(IrregularVerbData.all) { lesson in
+                Button {
+                    startIrregularVerb(lesson)
+                } label: {
+                    HStack(spacing: 16) {
+                        Image(systemName: lesson.icon)
+                            .font(.system(size: 24, weight: .medium))
+                            .foregroundStyle(palette.accent)
+                            .frame(width: 58, height: 58)
+                            .background(palette.background)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(lesson.infinitive)
+                                .font(.system(size: 20, weight: .semibold, design: .serif))
+                                .foregroundStyle(palette.ink)
+                            Text(lesson.english)
+                                .font(.system(size: 13))
+                                .foregroundStyle(palette.muted)
+                        }
+
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.muted)
+                    }
+                    .padding(16)
+                    .background(palette.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(lesson.infinitive), \(lesson.english)")
+            }
+        }
+    }
+
+    private func irregularVerbWalkthrough(_ lesson: IrregularVerbLesson) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Button {
+                selectedIrregularVerb = nil
+                irregularPhase = .explanation
+                irregularDidFinish = false
+                focusedInput = nil
+            } label: {
+                Label("All irregular verbs", systemImage: "chevron.left")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.accent)
+            }
+            .buttonStyle(.plain)
+
+            if irregularPhase == .explanation {
+                irregularExplanation(lesson)
+            } else if irregularDidFinish {
+                irregularCompletionCard(lesson)
+            } else {
+                irregularExerciseCard(lesson)
+            }
+        }
+    }
+
+    private func irregularExplanation(_ lesson: IrregularVerbLesson) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                Image(systemName: lesson.icon)
+                    .font(.system(size: 24))
+                    .foregroundStyle(palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lesson.infinitive)
+                        .font(.system(size: 26, weight: .semibold, design: .serif))
+                    Text(lesson.english)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.muted)
+                }
+            }
+
+            Text("PRESENT TENSE")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(palette.muted)
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(lesson.conjugations) { row in
+                    HStack {
+                        Text(row.pronoun)
+                            .foregroundStyle(palette.muted)
+                        Spacer()
+                        Text(row.form)
+                            .fontWeight(.bold)
+                        speakerButton(for: "\(row.pronoun) \(row.form)", small: true)
+                    }
+                    .font(.system(size: 16))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(palette.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+
+            Text(lesson.explanation)
+                .font(.system(size: 15))
+                .foregroundStyle(palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("EXAMPLES")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(palette.muted)
+                ForEach(lesson.examples) { example in
+                    HStack(alignment: .top, spacing: 8) {
+                        speakerButton(for: example.french)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(example.french)
+                                .font(.system(size: 17, weight: .medium, design: .serif))
+                            Text(example.english)
+                                .font(.system(size: 13))
+                                .foregroundStyle(palette.muted)
+                        }
+                    }
+                }
+            }
+
+            completionButton("Start five-sentence test", prominent: true) {
+                startIrregularExercise(lesson)
+            }
+        }
+        .cardSurface(palette)
+    }
+
+    private func irregularExerciseCard(_ lesson: IrregularVerbLesson) -> some View {
+        let exercise = irregularDeck.indices.contains(irregularIndex) ? irregularDeck[irregularIndex] : nil
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("SENTENCE TEST")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(palette.muted)
+                    Text("\(min(irregularIndex + 1, irregularDeck.count))/\(irregularDeck.count)")
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.muted)
+                }
+                Spacer()
+                Text("\(irregularCorrectCount) correct")
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .foregroundStyle(palette.muted)
+            }
+
+            if let exercise {
+                Text(exercise.prompt)
+                    .font(.system(size: 21, weight: .medium, design: .serif))
+                    .foregroundStyle(palette.ink)
+
+                Text("\(exercise.prefix) _____ \(exercise.suffix)")
+                    .font(.system(size: 18))
+                    .foregroundStyle(palette.ink)
+
+                HStack(spacing: 8) {
+                    TextField("Type the correct verb", text: $irregularAnswer)
+                        .font(.system(size: 18))
+                        .foregroundStyle(palette.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(palette.background)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.line, lineWidth: 1.5))
+#if os(iOS)
+                        .textInputAutocapitalization(.never)
+#endif
+                        .autocorrectionDisabled()
+                        .disabled(irregularDidCheckAnswer)
+                        .submitLabel(.go)
+                        .onSubmit(submitIrregularAnswer)
+
+                    Button(irregularDidCheckAnswer ? "Next" : "Check") {
+                        submitIrregularAnswer()
+                    }
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(palette.accentInk)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(palette.accent)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 6) {
+                    ForEach(["é", "è", "ê", "â", "ç", "à", "ô"], id: \.self) { accent in
+                        Button(accent) {
+                            irregularAnswer.append(accent)
+                        }
+                        .font(.system(size: 16))
+                        .foregroundStyle(palette.ink)
+                        .frame(width: 38, height: 34)
+                        .background(palette.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.line, lineWidth: 1))
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if let irregularFeedback {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(irregularFeedback.heading)
+                            .font(.system(size: 16, weight: .bold))
+                        HStack(alignment: .top, spacing: 8) {
+                            speakerButton(for: exercise.french)
+                            Text(exercise.french)
+                                .font(.system(size: 17))
+                                .foregroundStyle(palette.ink)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(irregularFeedback.tone.background(in: palette))
+                    .foregroundStyle(irregularFeedback.tone.foreground(in: palette))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+
+                HStack {
+                    Button("I don't know, show me") {
+                        if !irregularDidCheckAnswer { checkIrregularAnswer(rawAnswer: "") }
+                    }
+                    Spacer()
+                    Button("Restart test") {
+                        startIrregularExercise(lesson)
+                    }
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(palette.accent)
+                .buttonStyle(.plain)
+                .underline()
+            }
+        }
+        .cardSurface(palette)
+    }
+
+    private func irregularCompletionCard(_ lesson: IrregularVerbLesson) -> some View {
+        let percent = irregularDeck.isEmpty ? 0 : Int((Double(irregularCorrectCount) / Double(irregularDeck.count) * 100).rounded())
+        let verdict = percent >= 90 ? "Excellent" : percent >= 70 ? "Good work" : percent >= 50 ? "Getting there" : "Worth another go"
+
+        return VStack(spacing: 14) {
+            Text("Sentence test complete")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(palette.muted)
+            Text("\(irregularCorrectCount) / \(irregularDeck.count)")
+                .font(.system(size: 48, weight: .semibold, design: .serif))
+                .foregroundStyle(palette.ink)
+            Text("\(verdict) · \(percent)%")
+                .font(.system(size: 14))
+                .foregroundStyle(palette.muted)
+
+            completionButton("Test \(lesson.infinitive) again", prominent: true) {
+                startIrregularExercise(lesson)
+            }
+            completionButton("Review the explanation", prominent: false) {
+                irregularPhase = .explanation
+                irregularDidFinish = false
+            }
+            completionButton("Choose another verb", prominent: false) {
+                selectedIrregularVerb = nil
+                irregularPhase = .explanation
+                irregularDidFinish = false
+            }
+        }
+        .cardSurface(palette)
+    }
+
+    @ViewBuilder
     private var situationsPractice: some View {
         if let selectedSituation {
             situationWalkthrough(selectedSituation)
@@ -831,6 +1137,9 @@ struct ContentView: View {
                         .font(.system(size: 20, weight: .medium, design: .serif))
                         .foregroundStyle(palette.ink)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text("ENGLISH")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(palette.muted)
                     Text(prompt.questionEnglish)
                         .font(.system(size: 14))
                         .foregroundStyle(palette.muted)
@@ -914,6 +1223,9 @@ struct ContentView: View {
                                 .font(.system(size: 17))
                                 .foregroundStyle(palette.ink)
                                 .fixedSize(horizontal: false, vertical: true)
+                            Text("ENGLISH")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(palette.muted)
                             Text(situationCue(for: prompt))
                                 .font(.system(size: 14))
                                 .foregroundStyle(palette.muted)
@@ -1680,6 +1992,94 @@ struct ContentView: View {
         VocabularyData.all.filter { set == .all || $0.category == set.rawValue }
     }
 
+    private func startIrregularVerb(_ lesson: IrregularVerbLesson) {
+        selectedIrregularVerb = lesson
+        irregularPhase = .explanation
+        irregularDidFinish = false
+        irregularAnswer = ""
+        irregularFeedback = nil
+        irregularDidCheckAnswer = false
+        irregularCorrectCount = 0
+        irregularMissed = []
+        irregularDeck = []
+        irregularIndex = 0
+        if autoSpeak, let firstConjugation = lesson.conjugations.first {
+            speakFrench("\(firstConjugation.pronoun) \(firstConjugation.form)")
+        }
+    }
+
+    private func startIrregularExercise(_ lesson: IrregularVerbLesson) {
+        irregularDeck = lesson.exercises.shuffled()
+        irregularIndex = 0
+        irregularCorrectCount = 0
+        irregularMissed = []
+        irregularAnswer = ""
+        irregularFeedback = nil
+        irregularDidCheckAnswer = false
+        irregularDidFinish = false
+        irregularPhase = .exercise
+        if autoSpeak, let exercise = irregularDeck.first {
+            speakFrench(exercise.french)
+        }
+    }
+
+    private func submitIrregularAnswer() {
+        if irregularDidCheckAnswer {
+            advanceIrregularExercise()
+        } else {
+            checkIrregularAnswer(rawAnswer: irregularAnswer)
+        }
+    }
+
+    private func checkIrregularAnswer(rawAnswer: String) {
+        guard irregularDeck.indices.contains(irregularIndex) else { return }
+        let exercise = irregularDeck[irregularIndex]
+        let value = clean(rawAnswer)
+        let accepted = ([exercise.answer] + exercise.alternatives).map(clean)
+        var heading = "Not quite"
+        var tone: Feedback.Tone = .incorrect
+        var isCorrect = false
+
+        if !value.isEmpty && accepted.contains(where: { $0 == value || withoutAccents($0) == withoutAccents(value) }) {
+            heading = "Correct"
+            tone = .correct
+            isCorrect = true
+        } else if value.isEmpty {
+            heading = "Here it is"
+        } else if accepted.contains(where: { withoutAccents($0) == withoutAccents(value) }) {
+            heading = "Correct, but mind the accent"
+            tone = .accent
+            isCorrect = true
+        }
+
+        if isCorrect {
+            irregularCorrectCount += 1
+        } else {
+            irregularMissed.append(exercise)
+        }
+        irregularFeedback = Feedback(heading: heading, tone: tone)
+        irregularDidCheckAnswer = true
+        focusedInput = nil
+        if autoSpeak {
+            speakFrench(exercise.french)
+        }
+    }
+
+    private func advanceIrregularExercise() {
+        irregularIndex += 1
+        guard irregularIndex < irregularDeck.count else {
+            irregularDidFinish = true
+            focusedInput = nil
+            return
+        }
+        irregularAnswer = ""
+        irregularFeedback = nil
+        irregularDidCheckAnswer = false
+        if autoSpeak, irregularDeck.indices.contains(irregularIndex) {
+            speakFrench(irregularDeck[irregularIndex].french)
+        }
+    }
+
     private func startSentenceGroup(_ requestedIndex: Int) {
         if sentenceFullOrder.isEmpty {
             sentenceFullOrder = SentenceData.all.shuffled()
@@ -1850,9 +2250,15 @@ private enum InputField: Hashable {
     case situation
 }
 
+private enum IrregularVerbPhase {
+    case explanation
+    case exercise
+}
+
 private enum PracticeTab: String, CaseIterable, Identifiable {
     case words
     case sentences
+    case irregular
     case situations
     case settings
 
@@ -1861,6 +2267,7 @@ private enum PracticeTab: String, CaseIterable, Identifiable {
         switch self {
         case .words: "text.book.closed.fill"
         case .sentences: "text.quote"
+        case .irregular: "character.textbox"
         case .situations: "map.fill"
         case .settings: "gearshape.fill"
         }
@@ -1870,6 +2277,7 @@ private enum PracticeTab: String, CaseIterable, Identifiable {
         switch self {
         case .words: "Words"
         case .sentences: "Sentences"
+        case .irregular: "Irregular"
         case .situations: "Situations"
         case .settings: "Settings"
         }
