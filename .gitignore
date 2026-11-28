@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Xcode user state and build products
+**/xcuserdata/
+**/*.xcuserstate
+DerivedData/
+build/
+*.xcarchive/
+*.ipa
+
+# Local reference material; do not commit source PDFs or resources
+AdditionalResources/
