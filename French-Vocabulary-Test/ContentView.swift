@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import Speech
 import SwiftUI
 
 struct ContentView: View {
@@ -9,8 +10,10 @@ struct ContentView: View {
     @AppStorage("speech.voice") private var savedVoice = FrenchVoice.woman.rawValue
     @AppStorage("speech.pace") private var savedPace = SpeechPace.intermediate.rawValue
     @Environment(\.colorScheme) private var colorScheme
-    @FocusState private var answerIsFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var focusedInput: InputField?
     @StateObject private var speaker = FrenchSpeaker()
+    @StateObject private var speechInput = SpeechInput()
 
     @State private var wordSet: WordSet = .verbs
     @State private var direction: Direction = .englishToFrench
@@ -91,6 +94,9 @@ struct ContentView: View {
             .frame(maxWidth: .infinity)
         }
         .background(palette.background.ignoresSafeArea())
+        .onTapGesture {
+            focusedInput = nil
+        }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             practiceTabs
@@ -105,6 +111,14 @@ struct ContentView: View {
                 startSentenceGroup(0)
             }
         }
+        .onDisappear {
+            speechInput.cancel()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                speechInput.cancel()
+            }
+        }
     }
 
     private var practiceTabs: some View {
@@ -112,7 +126,7 @@ struct ContentView: View {
             ForEach(PracticeTab.allCases) { tab in
                 Button {
                     practiceTab = tab
-                    answerIsFocused = false
+                    focusedInput = nil
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: tab.icon)
@@ -156,9 +170,14 @@ struct ContentView: View {
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .tracking(1.1)
                     .foregroundStyle(palette.muted)
-                Text(trimmedLearnerName.isEmpty ? "Bonjour !" : "Bonjour, \(trimmedLearnerName)")
+                Text(titleProgressMessage)
                     .font(.system(size: 21, weight: .semibold, design: .serif))
                     .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(titleProgressDetail)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(palette.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -178,6 +197,73 @@ struct ContentView: View {
         .background(palette.card)
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.line, lineWidth: 1))
+    }
+
+    private var titleProgressMessage: String {
+        let feedback: Feedback?
+        let isFinished: Bool
+        let hasProgress: Bool
+
+        switch practiceTab {
+        case .words:
+            feedback = didCheckAnswer ? self.feedback : nil
+            isFinished = didFinish
+            hasProgress = correctCount + missed.count > 0
+        case .sentences:
+            feedback = sentenceDidCheckAnswer ? sentenceFeedback : nil
+            isFinished = sentenceDidFinish
+            hasProgress = sentenceCorrectCount + sentenceMissed.count > 0
+        case .situations:
+            feedback = situationDidCheckAnswer ? situationFeedback : nil
+            isFinished = selectedSituation != nil && situationDidFinish
+            hasProgress = situationCorrectCount + situationMissed.count > 0
+        case .settings:
+            feedback = nil
+            isFinished = false
+            hasProgress = false
+        }
+
+        if isFinished {
+            return learnerGreeting("Félicitations")
+        }
+        if let feedback {
+            switch feedback.tone {
+            case .correct:
+                return learnerGreeting("Bravo")
+            case .accent:
+                return learnerGreeting("Bien joué")
+            case .incorrect:
+                return learnerGreeting("Courage")
+            }
+        }
+        if hasProgress {
+            return learnerGreeting("On continue")
+        }
+        return learnerGreeting("Bonjour")
+    }
+
+    private var titleProgressDetail: String {
+        switch practiceTab {
+        case .words:
+            guard !deck.isEmpty else { return "Choose a word set to begin" }
+            return "\(progressLabel) · \(correctCount) correct"
+        case .sentences:
+            guard !sentenceDeck.isEmpty else { return "Preparing sentences" }
+            let current = min(sentenceIndex + 1, sentenceDeck.count)
+            return "Sentences · \(current)/\(sentenceDeck.count) · \(sentenceCorrectCount) correct"
+        case .situations:
+            guard let selectedSituation else { return "Choose a situation to begin" }
+            let answered = selectedSituation.steps.prefix(situationStepIndex)
+                .reduce(0) { $0 + $1.prompts.count } + situationPromptIndex
+            let current = situationDidFinish ? selectedSituation.promptCount : min(answered + 1, selectedSituation.promptCount)
+            return "\(current)/\(selectedSituation.promptCount) replies · \(situationCorrectCount) correct"
+        case .settings:
+            return "Your practice progress will appear here"
+        }
+    }
+
+    private func learnerGreeting(_ greeting: String) -> String {
+        trimmedLearnerName.isEmpty ? "\(greeting) !" : "\(greeting), \(trimmedLearnerName) !"
     }
 
     private var settingsPractice: some View {
@@ -205,6 +291,7 @@ struct ContentView: View {
                     .textContentType(.givenName)
                     .textInputAutocapitalization(.words)
 #endif
+                    .focused($focusedInput, equals: .name)
                     .autocorrectionDisabled()
             }
             .settingsCard(palette)
@@ -351,7 +438,7 @@ struct ContentView: View {
             header
             progress
             card
-            Text("Missing accents are accepted but flagged. Nouns need their article (le, la, l' or les). Words come in groups of 20. Press Enter to check, Enter again for the next word. Tap the speaker to hear the French.")
+            Text("Missing accents are accepted but flagged. Nouns need their article (le, la, l' or les). Words come in groups of 20. Press Enter to check, Enter again for the next word. Hold the microphone to speak instead of typing. Tap the speaker to hear the French.")
                 .font(.system(size: 13))
                 .foregroundStyle(palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -367,7 +454,7 @@ struct ContentView: View {
             sentenceProgress
             sentenceCard
 
-            Text("Translate the English sentence into French. Add the missing word or words. Sentences come in groups of 10.")
+            Text("Translate the English sentence into French. Add the missing word or words, or hold the microphone to speak. Sentences come in groups of 10.")
                 .font(.system(size: 13))
                 .foregroundStyle(palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -451,13 +538,17 @@ struct ContentView: View {
 #endif
                     .autocorrectionDisabled()
                     .submitLabel(.go)
-                    .focused($answerIsFocused)
+                    .focused($focusedInput, equals: .sentence)
                     .disabled(sentenceDidCheckAnswer)
                     .onSubmit(submitSentenceAnswer)
+
+                microphoneControl(localeIdentifier: "fr-FR", answer: $sentenceAnswer)
+                    .disabled(sentenceDidCheckAnswer)
 
                 Button(sentenceDidCheckAnswer ? "Next" : "Check") {
                     submitSentenceAnswer()
                 }
+                .disabled(speechInput.isRecording || speechInput.isRequestingAccess || speechInput.isFinalizing)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(palette.accentInk)
                 .padding(.horizontal, 18)
@@ -467,11 +558,13 @@ struct ContentView: View {
                 .buttonStyle(.plain)
             }
 
+            speechStatus
+
             HStack(spacing: 6) {
                 ForEach(["é", "è", "ê", "â", "ç", "à", "ô"], id: \.self) { accent in
                     Button(accent) {
                         sentenceAnswer.append(accent)
-                        answerIsFocused = true
+                        focusInput(.sentence)
                     }
                     .font(.system(size: 16))
                     .foregroundStyle(palette.ink)
@@ -652,7 +745,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 18) {
             Button {
                 selectedSituation = nil
-                answerIsFocused = false
+                focusedInput = nil
             } label: {
                 Label("All situations", systemImage: "chevron.left")
                     .font(.system(size: 13, weight: .medium))
@@ -765,13 +858,17 @@ struct ContentView: View {
 #endif
                     .autocorrectionDisabled()
                     .submitLabel(.go)
-                    .focused($answerIsFocused)
+                    .focused($focusedInput, equals: .situation)
                     .disabled(situationDidCheckAnswer)
                     .onSubmit(submitSituationAnswer)
+
+                microphoneControl(localeIdentifier: "fr-FR", answer: $situationAnswer)
+                    .disabled(situationDidCheckAnswer)
 
                 Button(situationDidCheckAnswer ? situationNextTitle(for: step) : "Check") {
                     submitSituationAnswer()
                 }
+                .disabled(speechInput.isRecording || speechInput.isRequestingAccess || speechInput.isFinalizing)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(palette.accentInk)
                 .padding(.horizontal, 16)
@@ -781,11 +878,13 @@ struct ContentView: View {
                 .buttonStyle(.plain)
             }
 
+            speechStatus
+
             HStack(spacing: 6) {
                 ForEach(["é", "è", "ê", "â", "ç", "à", "ô"], id: \.self) { accent in
                     Button(accent) {
                         situationAnswer.append(accent)
-                        answerIsFocused = true
+                        focusInput(.situation)
                     }
                     .font(.system(size: 16))
                     .foregroundStyle(palette.ink)
@@ -1007,10 +1106,16 @@ struct ContentView: View {
 #endif
                     .autocorrectionDisabled()
                     .submitLabel(.go)
-                    .focused($answerIsFocused)
+                    .focused($focusedInput, equals: .word)
                     .disabled(didCheckAnswer)
                     .onSubmit(submitAnswer)
                     .accessibilityLabel("Your answer")
+
+                microphoneControl(
+                    localeIdentifier: direction == .englishToFrench ? "fr-FR" : "en-US",
+                    answer: $answer
+                )
+                .disabled(didCheckAnswer)
 
                 Button(action: submitAnswer) {
                     Text(didCheckAnswer ? "Next" : "Check")
@@ -1021,15 +1126,18 @@ struct ContentView: View {
                         .background(palette.accent)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
+                .disabled(speechInput.isRecording || speechInput.isRequestingAccess || speechInput.isFinalizing)
                 .buttonStyle(.plain)
             }
+
+            speechStatus
 
             if direction == .englishToFrench {
                 HStack(spacing: 6) {
                     ForEach(["é", "è", "ê", "â", "ç", "à", "ô"], id: \.self) { accent in
                         Button(accent) {
                             answer.append(accent)
-                            answerIsFocused = true
+                            focusInput(.word)
                         }
                         .font(.system(size: 16))
                         .foregroundStyle(palette.ink)
@@ -1286,6 +1394,77 @@ struct ContentView: View {
         }
     }
 
+    private func focusInput(_ field: InputField) {
+        let isVisible: Bool
+        switch field {
+        case .name:
+            isVisible = practiceTab == .settings
+        case .word:
+            isVisible = practiceTab == .words
+        case .sentence:
+            isVisible = practiceTab == .sentences
+        case .situation:
+            isVisible = practiceTab == .situations && selectedSituation != nil && !situationDidFinish
+        }
+        if isVisible {
+            focusedInput = field
+        }
+    }
+
+    private func microphoneControl(
+        localeIdentifier: String,
+        answer: Binding<String>
+    ) -> some View {
+        Image(systemName: speechInput.isRecording ? "waveform" : "mic.fill")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(speechInput.isRecording ? palette.accentInk : palette.accent)
+            .frame(width: 42, height: 42)
+            .background(speechInput.isRecording ? palette.accent : palette.card)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(palette.line, lineWidth: 1))
+            .contentShape(Circle())
+            .accessibilityLabel("Hold to speak your answer")
+            .accessibilityAddTraits(.isButton)
+            .onLongPressGesture(minimumDuration: 0, maximumDistance: 60, pressing: { isPressing in
+                if isPressing {
+                    focusedInput = nil
+                    speechInput.start(
+                        localeIdentifier: localeIdentifier,
+                        onRecordingStarted: { answer.wrappedValue = "" },
+                        onTranscription: { answer.wrappedValue = $0 }
+                    )
+                } else {
+                    speechInput.stop()
+                }
+            }, perform: {})
+    }
+
+    @ViewBuilder
+    private var speechStatus: some View {
+        if speechInput.isRecording {
+            Label("Listening — release to use your answer", systemImage: "waveform")
+                .foregroundStyle(palette.accent)
+                .font(.system(size: 12, weight: .medium))
+        } else if speechInput.isRequestingAccess {
+            Text("Waiting for microphone and speech access…")
+                .foregroundStyle(palette.muted)
+                .font(.system(size: 12))
+        } else if speechInput.isFinalizing {
+            Text("Finishing transcription…")
+                .foregroundStyle(palette.muted)
+                .font(.system(size: 12))
+        } else if let errorMessage = speechInput.errorMessage {
+            Text(errorMessage)
+                .foregroundStyle(palette.bad)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("Hold the microphone to speak your answer.")
+                .foregroundStyle(palette.muted)
+                .font(.system(size: 12))
+        }
+    }
+
     private func selectSet(_ newSet: WordSet) {
         wordSet = newSet
         savedWordSet = newSet.rawValue
@@ -1356,7 +1535,7 @@ struct ContentView: View {
         feedback = nil
         didCheckAnswer = false
         didFinish = false
-        answerIsFocused = true
+        focusInput(.word)
     }
 
     private func submitAnswer() {
@@ -1429,7 +1608,7 @@ struct ContentView: View {
         }
         feedback = Feedback(heading: heading, tone: tone)
         didCheckAnswer = true
-        answerIsFocused = false
+        focusedInput = nil
 
         if autoSpeak {
             speakFrench(word.french)
@@ -1440,13 +1619,13 @@ struct ContentView: View {
         index += 1
         guard index < deck.count else {
             didFinish = true
-            answerIsFocused = false
+            focusedInput = nil
             return
         }
         answer = ""
         feedback = nil
         didCheckAnswer = false
-        answerIsFocused = true
+        focusInput(.word)
         if autoSpeak && direction == .frenchToEnglish, let word = currentWord {
             speakFrench(word.french)
         }
@@ -1507,7 +1686,7 @@ struct ContentView: View {
         sentenceFeedback = nil
         sentenceDidCheckAnswer = false
         sentenceDidFinish = false
-        answerIsFocused = true
+        focusInput(.sentence)
     }
 
     private func submitSentenceAnswer() {
@@ -1545,7 +1724,7 @@ struct ContentView: View {
         }
         sentenceFeedback = Feedback(heading: heading, tone: tone)
         sentenceDidCheckAnswer = true
-        answerIsFocused = false
+        focusedInput = nil
         if autoSpeak {
             speakFrench(exercise.french)
         }
@@ -1555,13 +1734,13 @@ struct ContentView: View {
         sentenceIndex += 1
         guard sentenceIndex < sentenceDeck.count else {
             sentenceDidFinish = true
-            answerIsFocused = false
+            focusedInput = nil
             return
         }
         sentenceAnswer = ""
         sentenceFeedback = nil
         sentenceDidCheckAnswer = false
-        answerIsFocused = true
+        focusInput(.sentence)
         if autoSpeak, let exercise = currentSentence {
             speakFrench(exercise.french)
         }
@@ -1577,7 +1756,7 @@ struct ContentView: View {
         situationFeedback = nil
         situationDidCheckAnswer = false
         situationDidFinish = false
-        answerIsFocused = true
+        focusInput(.situation)
         if autoSpeak, let prompt = scenario.steps.first?.prompts.first {
             speakFrench(prompt.questionFrench)
         }
@@ -1619,7 +1798,7 @@ struct ContentView: View {
         }
         situationFeedback = Feedback(heading: heading, tone: tone)
         situationDidCheckAnswer = true
-        answerIsFocused = false
+        focusedInput = nil
         if autoSpeak {
             speakFrench(expectedAnswer)
         }
@@ -1638,15 +1817,22 @@ struct ContentView: View {
             situationPromptIndex = 0
         } else {
             situationDidFinish = true
-            answerIsFocused = false
+            focusedInput = nil
             return
         }
 
-        answerIsFocused = true
+        focusInput(.situation)
         if autoSpeak, let prompt = currentSituationPrompt {
             speakFrench(prompt.questionFrench)
         }
     }
+}
+
+private enum InputField: Hashable {
+    case name
+    case word
+    case sentence
+    case situation
 }
 
 private enum PracticeTab: String, CaseIterable, Identifiable {
@@ -1871,5 +2057,199 @@ private final class FrenchSpeaker: ObservableObject {
         } ?? AVSpeechSynthesisVoice(language: "fr-FR")
         utterance.rate = rate
         synthesizer.speak(utterance)
+    }
+}
+
+@MainActor
+private final class SpeechInput: ObservableObject {
+    @Published private(set) var isRecording = false
+    @Published private(set) var isRequestingAccess = false
+    @Published private(set) var isFinalizing = false
+    @Published private(set) var errorMessage: String?
+
+    private let audioEngine = AVAudioEngine()
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private var transcriptionHandler: ((String) -> Void)?
+    private var recordingStartedHandler: (() -> Void)?
+    private var shouldRecord = false
+    private var hasInputTap = false
+#if !os(macOS)
+    private var audioSessionConfigured = false
+#endif
+
+    func start(
+        localeIdentifier: String,
+        onRecordingStarted: @escaping () -> Void,
+        onTranscription: @escaping (String) -> Void
+    ) {
+        guard !shouldRecord, !isFinalizing else { return }
+        shouldRecord = true
+        isRequestingAccess = true
+        errorMessage = nil
+        transcriptionHandler = onTranscription
+        recordingStartedHandler = onRecordingStarted
+
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized:
+            requestMicrophoneAccess(localeIdentifier: localeIdentifier)
+        case .notDetermined:
+            SFSpeechRecognizer.requestAuthorization { [weak self] status in
+                Task { @MainActor [weak self] in
+                    guard let self, self.shouldRecord else { return }
+                    guard status == .authorized else {
+                        self.fail("Speech recognition permission was not granted.")
+                        return
+                    }
+                    self.requestMicrophoneAccess(localeIdentifier: localeIdentifier)
+                }
+            }
+        case .denied:
+            fail("Speech recognition is disabled. Enable it in Settings to use speech answers.")
+        case .restricted:
+            fail("Speech recognition is restricted on this device.")
+        @unknown default:
+            fail("Speech recognition is unavailable.")
+        }
+    }
+
+    func stop() {
+        guard shouldRecord || isRecording else { return }
+        shouldRecord = false
+        isRequestingAccess = false
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        removeInputTap()
+        recognitionRequest?.endAudio()
+        if !isRecording {
+            recordingStartedHandler = nil
+            transcriptionHandler = nil
+        }
+        isRecording = false
+        isFinalizing = recognitionTask != nil
+        restoreAudioSession()
+    }
+
+    func cancel() {
+        shouldRecord = false
+        isRequestingAccess = false
+        recognitionRequest?.endAudio()
+        finishRecognition(cancelTask: true)
+    }
+
+    private func requestMicrophoneAccess(localeIdentifier: String) {
+        AVAudioApplication.requestRecordPermission { [weak self] granted in
+            Task { @MainActor [weak self] in
+                guard let self, self.shouldRecord else { return }
+                guard granted else {
+                    self.fail("Microphone access was denied. Enable it in Settings to use speech answers.")
+                    return
+                }
+                self.beginRecording(localeIdentifier: localeIdentifier)
+            }
+        }
+    }
+
+    private func beginRecording(localeIdentifier: String) {
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)) else {
+            fail("Speech recognition does not support \(localeIdentifier).")
+            return
+        }
+        guard recognizer.isAvailable else {
+            fail("Speech recognition is temporarily unavailable.")
+            return
+        }
+
+        do {
+#if !os(macOS)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers])
+            audioSessionConfigured = true
+            try session.setActive(true)
+#endif
+
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            recognitionRequest = request
+
+            let inputNode = audioEngine.inputNode
+            let format = inputNode.outputFormat(forBus: 0)
+            try inputNode.installAudioTap(onBus: 0, bufferSize: 1_024, format: format) { [weak request] buffer, _ in
+                request?.append(AVAudioPCMBuffer(copying: buffer))
+            }
+            hasInputTap = true
+
+            recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if let result {
+                        self.transcriptionHandler?(result.bestTranscription.formattedString)
+                    }
+                    if let error {
+                        if self.shouldRecord {
+                            self.errorMessage = error.localizedDescription
+                        }
+                        self.finishRecognition(cancelTask: false)
+                    } else if result?.isFinal == true {
+                        self.finishRecognition(cancelTask: false)
+                    }
+                }
+            }
+
+            audioEngine.prepare()
+            try audioEngine.start()
+            isRequestingAccess = false
+            isRecording = true
+            recordingStartedHandler?()
+            recordingStartedHandler = nil
+        } catch {
+            fail("Could not start speech input: \(error.localizedDescription)")
+        }
+    }
+
+    private func fail(_ message: String) {
+        shouldRecord = false
+        errorMessage = message
+        finishRecognition(cancelTask: true)
+    }
+
+    private func finishRecognition(cancelTask: Bool) {
+        shouldRecord = false
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        removeInputTap()
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+        if cancelTask {
+            recognitionTask?.cancel()
+        }
+        recognitionTask = nil
+        transcriptionHandler = nil
+        recordingStartedHandler = nil
+        isRecording = false
+        isRequestingAccess = false
+        isFinalizing = false
+        restoreAudioSession()
+    }
+
+    private func removeInputTap() {
+        guard hasInputTap else { return }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        hasInputTap = false
+    }
+
+    private func restoreAudioSession() {
+#if !os(macOS)
+        guard audioSessionConfigured else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .mixWithOthers)
+            audioSessionConfigured = false
+        } catch {
+            errorMessage = "Could not restore audio settings: \(error.localizedDescription)"
+        }
+#endif
     }
 }
