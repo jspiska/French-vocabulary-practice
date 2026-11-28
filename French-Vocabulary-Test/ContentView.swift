@@ -10,6 +10,7 @@ struct ContentView: View {
     @AppStorage("vocabulary.word-set") private var savedWordSet = "v"
     @AppStorage("vocabulary.auto-speak") private var autoSpeak = true
     @AppStorage("vocabulary.batch-size") private var batchSize = 20
+    @AppStorage("learning.level") private var savedLearningLevel = LearningLevel.difficult.rawValue
     @AppStorage("learner.name") private var learnerName = ""
     @AppStorage("speech.voice") private var savedVoice = FrenchVoice.woman.rawValue
     @AppStorage("speech.pace") private var savedPace = SpeechPace.intermediate.rawValue
@@ -64,6 +65,15 @@ struct ContentView: View {
     @State private var irregularCorrectCount = 0
     @State private var irregularMissed: [IrregularVerbExercise] = []
     private var groupSize: Int { [10, 20, 30].contains(batchSize) ? batchSize : 20 }
+    private var learningLevel: LearningLevel { LearningLevel(rawValue: savedLearningLevel) ?? .difficult }
+    private var sentenceExercises: [SentenceExercise] {
+        learningLevel == .simple ? SentenceData.simple : SentenceData.all
+    }
+    private var irregularVerbLessons: [IrregularVerbLesson] {
+        learningLevel == .simple
+            ? IrregularVerbData.all.filter { $0.id == "avoir" || $0.id == "etre" }
+            : IrregularVerbData.all
+    }
     private var palette: Palette { Palette(isDark: colorScheme == .dark) }
     private var selectedVoice: FrenchVoice { FrenchVoice(rawValue: savedVoice) ?? .woman }
     private var selectedPace: SpeechPace { SpeechPace(rawValue: savedPace) ?? .intermediate }
@@ -141,6 +151,15 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 speechInput.cancel()
+            }
+        }
+        .onChange(of: savedLearningLevel) { _, _ in
+            sentenceFullOrder = sentenceExercises.shuffled()
+            sentenceGroupIndex = 0
+            startSentenceGroup(0)
+            if let selectedIrregularVerb,
+               !irregularVerbLessons.contains(where: { $0.id == selectedIrregularVerb.id }) {
+                self.selectedIrregularVerb = nil
             }
         }
     }
@@ -326,6 +345,26 @@ struct ContentView: View {
 #endif
                     .focused($focusedInput, equals: .name)
                     .autocorrectionDisabled()
+            }
+            .settingsCard(palette)
+
+            VStack(alignment: .leading, spacing: 12) {
+                settingLabel("LEARNING LEVEL", icon: "slider.horizontal.3")
+                Text("Simple uses only avoir and être with easier sentence vocabulary. Your full verb list and situations stay unchanged.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.muted)
+                HStack(spacing: 10) {
+                    ForEach(LearningLevel.allCases) { level in
+                        preferenceOption(
+                            title: level.title,
+                            subtitle: level.subtitle,
+                            icon: level.icon,
+                            selected: learningLevel == level
+                        ) {
+                            savedLearningLevel = level.rawValue
+                        }
+                    }
+                }
             }
             .settingsCard(palette)
 
@@ -688,7 +727,7 @@ struct ContentView: View {
             VStack(spacing: 8) {
                 if isLastGroup {
                     completionButton("Start again with a new shuffle", prominent: true) {
-                        sentenceFullOrder = SentenceData.all.shuffled()
+                        sentenceFullOrder = sentenceExercises.shuffled()
                         sentenceGroupIndex = 0
                         startSentenceGroup(0)
                     }
@@ -757,7 +796,7 @@ struct ContentView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(palette.muted)
 
-            ForEach(IrregularVerbData.all) { lesson in
+            ForEach(irregularVerbLessons) { lesson in
                 Button {
                     startIrregularVerb(lesson)
                 } label: {
@@ -2134,7 +2173,7 @@ struct ContentView: View {
 
     private func startSentenceGroup(_ requestedIndex: Int) {
         if sentenceFullOrder.isEmpty {
-            sentenceFullOrder = SentenceData.all.shuffled()
+            sentenceFullOrder = sentenceExercises.shuffled()
         }
         let count = max(1, (sentenceFullOrder.count + groupSize - 1) / groupSize)
         sentenceGroupIndex = min(max(requestedIndex, 0), count - 1)
@@ -2332,6 +2371,31 @@ private enum PracticeTab: String, CaseIterable, Identifiable {
         case .irregular: "Irregular"
         case .situations: "Situations"
         case .settings: "Settings"
+        }
+    }
+}
+
+private enum LearningLevel: String, CaseIterable, Identifiable {
+    case simple
+    case difficult
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .simple: "Simple"
+        case .difficult: "Difficult"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .simple: "Avoir & être"
+        case .difficult: "Full sentences"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .simple: "leaf"
+        case .difficult: "flame"
         }
     }
 }

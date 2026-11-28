@@ -9,7 +9,7 @@ A SwiftUI app for practicing French vocabulary, grammar, and everyday conversati
 - **Irregular verbs:** Study conjugation explanations and examples, listen to forms, then practice with sentences.
 - **Situations:** Work through guided French conversations, with English translations for prompts and revealed answers.
 - **Speech:** Hear French vocabulary and lesson content, or use speech input to answer exercises.
-- **Personalized practice:** Choose batches of 10, 20, or 30 items and adjust voice and speech pace in Settings.
+- **Personalized practice:** Choose Simple or Difficult sentence practice, batches of 10, 20, or 30 items, and adjust voice and speech pace in Settings. Simple sentences practice avoir and être with easier vocabulary; word lists and situations are unchanged.
 - **Launch screen:** A French-themed splash screen appears before the practice interface.
 
 ## Requirements

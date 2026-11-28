@@ -14,6 +14,25 @@ struct SentenceExercise: Identifiable {
 }
 
 enum SentenceData {
+    static let simple: [SentenceExercise] = [
+        exercise("I have a book.", "J'", "ai", "un livre."),
+        exercise("You have a dog.", "Tu", "as", "un chien."),
+        exercise("She has a cat.", "Elle", "a", "un chat."),
+        exercise("We have a house.", "Nous", "avons", "une maison."),
+        exercise("You have a question.", "Vous", "avez", "une question."),
+        exercise("They have a car.", "Ils", "ont", "une voiture."),
+        exercise("I am happy.", "Je", "suis", "content."),
+        exercise("You are tired.", "Tu", "es", "fatigué."),
+        exercise("He is at home.", "Il", "est", "à la maison."),
+        exercise("She is here.", "Elle", "est", "ici."),
+        exercise("We are friends.", "Nous", "sommes", "amis."),
+        exercise("You are at home.", "Vous", "êtes", "à la maison."),
+        exercise("They are in Paris.", "Ils", "sont", "à Paris."),
+        exercise("I am hungry.", "J'", "ai", "faim."),
+        exercise("The girl is happy.", "La fille", "est", "contente."),
+        exercise("The children have a book.", "Les enfants", "ont", "un livre.")
+    ]
+
     static let all: [SentenceExercise] = [
         exercise("You order for me.", "Vous", "commandez", "pour moi."),
         exercise("They don't thank everyone.", "Ils ne", "remercient", "pas tout le monde."),
