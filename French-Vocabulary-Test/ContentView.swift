@@ -826,10 +826,17 @@ struct ContentView: View {
                 .foregroundStyle(palette.muted)
 
             HStack(alignment: .top, spacing: 10) {
-                Text(prompt.questionFrench)
-                    .font(.system(size: 20, weight: .medium, design: .serif))
-                    .foregroundStyle(palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(prompt.questionFrench)
+                        .font(.system(size: 20, weight: .medium, design: .serif))
+                        .foregroundStyle(palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(prompt.questionEnglish)
+                        .font(.system(size: 14))
+                        .foregroundStyle(palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
                 speakerButton(for: prompt.questionFrench)
             }
 
@@ -902,10 +909,16 @@ struct ContentView: View {
                         .font(.system(size: 16, weight: .bold))
                     HStack(alignment: .top, spacing: 8) {
                         speakerButton(for: situationAnswer(for: prompt))
-                        Text(situationAnswer(for: prompt))
-                            .font(.system(size: 17))
-                            .foregroundStyle(palette.ink)
-                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(situationAnswer(for: prompt))
+                                .font(.system(size: 17))
+                                .foregroundStyle(palette.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(situationCue(for: prompt))
+                                .font(.system(size: 14))
+                                .foregroundStyle(palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1415,34 +1428,36 @@ struct ContentView: View {
         localeIdentifier: String,
         answer: Binding<String>
     ) -> some View {
-        Image(systemName: speechInput.isRecording ? "waveform" : "mic.fill")
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(speechInput.isRecording ? palette.accentInk : palette.accent)
-            .frame(width: 42, height: 42)
-            .background(speechInput.isRecording ? palette.accent : palette.card)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(palette.line, lineWidth: 1))
-            .contentShape(Circle())
-            .accessibilityLabel("Hold to speak your answer")
-            .accessibilityAddTraits(.isButton)
-            .onLongPressGesture(minimumDuration: 0, maximumDistance: 60, pressing: { isPressing in
-                if isPressing {
-                    focusedInput = nil
-                    speechInput.start(
-                        localeIdentifier: localeIdentifier,
-                        onRecordingStarted: { answer.wrappedValue = "" },
-                        onTranscription: { answer.wrappedValue = $0 }
-                    )
-                } else {
-                    speechInput.stop()
-                }
-            }, perform: {})
+        Button {
+            if speechInput.isRecording {
+                speechInput.stop()
+            } else if speechInput.isRequestingAccess || speechInput.isFinalizing {
+                speechInput.cancel()
+            } else {
+                focusedInput = nil
+                speechInput.start(
+                    localeIdentifier: localeIdentifier,
+                    onRecordingStarted: { answer.wrappedValue = "" },
+                    onTranscription: { answer.wrappedValue = $0 }
+                )
+            }
+        } label: {
+            Image(systemName: speechInput.isRecording ? "stop.fill" : "mic.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(speechInput.isRecording ? palette.accentInk : palette.accent)
+                .frame(width: 42, height: 42)
+                .background(speechInput.isRecording ? palette.accent : palette.card)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(palette.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(speechInput.isRecording ? "Stop listening" : "Start listening")
     }
 
     @ViewBuilder
     private var speechStatus: some View {
         if speechInput.isRecording {
-            Label("Listening — release to use your answer", systemImage: "waveform")
+            Label("Listening — tap the stop button when finished", systemImage: "waveform")
                 .foregroundStyle(palette.accent)
                 .font(.system(size: 12, weight: .medium))
         } else if speechInput.isRequestingAccess {
@@ -2074,6 +2089,7 @@ private final class SpeechInput: ObservableObject {
     private var recordingStartedHandler: (() -> Void)?
     private var shouldRecord = false
     private var hasInputTap = false
+    private var finalizationTask: Task<Void, Never>?
 #if !os(macOS)
     private var audioSessionConfigured = false
 #endif
@@ -2129,6 +2145,14 @@ private final class SpeechInput: ObservableObject {
         isRecording = false
         isFinalizing = recognitionTask != nil
         restoreAudioSession()
+        if isFinalizing {
+            finalizationTask?.cancel()
+            finalizationTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled else { return }
+                self?.finishRecognition(cancelTask: true)
+            }
+        }
     }
 
     func cancel() {
@@ -2171,12 +2195,13 @@ private final class SpeechInput: ObservableObject {
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
+            request.taskHint = .dictation
             recognitionRequest = request
 
             let inputNode = audioEngine.inputNode
             let format = inputNode.outputFormat(forBus: 0)
-            try inputNode.installAudioTap(onBus: 0, bufferSize: 1_024, format: format) { [weak request] buffer, _ in
-                request?.append(AVAudioPCMBuffer(copying: buffer))
+            inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak request] buffer, _ in
+                request?.append(buffer)
             }
             hasInputTap = true
 
@@ -2215,6 +2240,8 @@ private final class SpeechInput: ObservableObject {
     }
 
     private func finishRecognition(cancelTask: Bool) {
+        finalizationTask?.cancel()
+        finalizationTask = nil
         shouldRecord = false
         if audioEngine.isRunning {
             audioEngine.stop()

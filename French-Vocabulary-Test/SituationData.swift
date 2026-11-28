@@ -22,6 +22,7 @@ struct SituationStep: Identifiable {
 struct SituationPrompt: Identifiable {
     let id: String
     let questionFrench: String
+    let questionEnglish: String
     let cueEnglish: String
     let answerFrench: String
     let alternatives: [String]
@@ -180,9 +181,83 @@ enum SituationData {
         SituationPrompt(
             id: id,
             questionFrench: questionFrench,
+            questionEnglish: englishQuestion(questionFrench),
             cueEnglish: cueEnglish,
             answerFrench: answerFrench,
             alternatives: alternatives
         )
+    }
+
+    private static func englishQuestion(_ french: String) -> String {
+        switch french {
+        case "Bonjour monsieur, je peux vous aider ?": "Good morning/hello sir, can I help you?"
+        case "Vous avez une réservation ?": "Do you have a reservation?"
+        case "Bonsoir, vous avez réservé ?": "Good evening, have you made a reservation?"
+        case "Pour combien de nuits ?": "For how many nights?"
+        case "Pour combien de personnes ?": "For how many people?"
+        case "Votre passeport, s'il vous plaît.": "Your passport, please."
+        case "Et une carte bancaire pour la garantie.": "And a bank card for the guarantee."
+        case "Vous êtes dans la chambre 312, au troisième étage.": "You are in room 312, on the third floor."
+        case "Vous avez une question sur le petit-déjeuner ?": "Do you have a question about breakfast?"
+        case "Vous avez des questions sur les services de l'hôtel ?": "Do you have any questions about the hotel's services?"
+        case "Vous avez des questions sur le départ ?": "Do you have any questions about check-out?"
+        case "Vous cherchez quelque chose ?": "Are you looking for something?"
+        case "Vous avez besoin d'autre chose ?": "Do you need anything else?"
+        case "Vous pouvez monter mes bagages ?": "Can you bring my luggage upstairs?"
+        case "Quel est le problème dans votre chambre ?": "What is the problem in your room?"
+        case "Vous avez besoin de quelque chose ?": "Do you need anything?"
+        case "Je peux vous aider à vous déplacer ?": "Can I help you get around?"
+        case "Je peux vous aider à trouver un restaurant ?": "Can I help you find a restaurant?"
+        case "Je peux vous aider à organiser votre soirée ?": "Can I help you arrange your evening?"
+        case "Vous cherchez votre chemin ?": "Are you trying to find your way?"
+        case "Bonjour, je voudrais régler ma note. Chambre 312.": "Hello, I would like to pay my bill. Room 312."
+        case "Vous avez pris quelque chose dans le minibar ?": "Did you take anything from the minibar?"
+        case "Tout s'est bien passé ?": "Did everything go well?"
+        case "Je vous envoie la facture par e-mail ?": "Should I send the bill by email?"
+        case "Vous payez avec la même carte ?": "Are you paying with the same card?"
+        case "Je peux laisser mes bagages jusqu'à 16 heures ?": "Can I leave my luggage until 4 p.m?"
+        case "Merci et bon voyage !": "Thank you and have a good trip!"
+        case "Bonsoir !": "Good evening!"
+        case "Vous avez réservé ?": "Have you made a reservation?"
+        case "On peut vous installer ?": "Can we seat you?"
+        case "Combien de personnes ?": "How many people?"
+        case "À l'intérieur ou en terrasse ?": "Inside or on the terrace?"
+        case "Il faut attendre une dizaine de minutes.": "You will need to wait about ten minutes."
+        case "Voici la carte.": "Here is the menu."
+        case "Vous avez besoin d'aide avec la carte ?": "Do you need help with the menu?"
+        case "Vous avez une question sur la carte ?": "Do you have a question about the menu?"
+        case "Vous désirez un apéritif ?": "Would you like an aperitif?"
+        case "Qu'est-ce que vous désirez boire ?": "What would you like to drink?"
+        case "Vous voulez du vin ?": "Would you like wine?"
+        case "Vous voulez une bière ?": "Would you like a beer?"
+        case "Plate ou gazeuse ?": "Still or sparkling?"
+        case "Vous avez choisi ?": "Have you decided?"
+        case "Vous voulez une recommandation ?": "Would you like a recommendation?"
+        case "Et pour le plat principal ?": "And for the main course?"
+        case "Et pour votre femme ?": "And for your wife?"
+        case "Vous prenez la formule ?": "Will you have the set menu?"
+        case "Quelle cuisson ?": "How would you like it cooked?"
+        case "Avec ça, frites ou salade ?": "With that, fries or salad?"
+        case "Vous avez une demande spéciale ?": "Do you have a special request?"
+        case "Vous voulez de la sauce ?": "Would you like sauce?"
+        case "C'est épicé ?": "Is it spicy?"
+        case "Bon appétit !": "Enjoy your meal!"
+        case "Vous avez tout ce qu'il vous faut ?": "Do you have everything you need?"
+        case "Ça se passe bien ? Tout va bien ?": "Is everything going well?"
+        case "Vous avez terminé ?": "Have you finished?"
+        case "Vous prenez un dessert ?": "Will you have dessert?"
+        case "Vous voulez choisir un dessert ?": "Would you like to choose a dessert?"
+        case "Vous voulez un café ?": "Would you like a coffee?"
+        case "Vous voulez autre chose ?": "Would you like anything else?"
+        case "Vous payez comment ? Par carte ?": "How are you paying? By card?"
+        case "Vous payez par carte ?": "Are you paying by card?"
+        case "Vous payez ensemble ?": "Are you paying together?"
+        case "Vous pouvez insérer votre carte.": "You can insert your card."
+        case "Vous voulez le ticket ?": "Would you like the receipt?"
+        case "Vous voulez encore du pain ?": "Would you like more bread?"
+        case "Merci, bonne soirée !": "Thank you, have a good evening!"
+        case "Vous avez aimé ?": "Did you enjoy it?"
+        default: "What was said in French."
+        }
     }
 }
