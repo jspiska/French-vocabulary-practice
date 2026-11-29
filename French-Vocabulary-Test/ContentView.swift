@@ -1,5 +1,4 @@
 import AVFoundation
-import AuthenticationServices
 import Combine
 import Speech
 import SwiftUI
@@ -12,7 +11,6 @@ struct ContentView: View {
     @AppStorage("vocabulary.auto-speak") private var autoSpeak = true
     @AppStorage("vocabulary.batch-size") private var batchSize = 10
     @AppStorage("learning.level") private var savedLearningLevel = LearningLevel.basic.rawValue
-    @AppStorage("account.authenticated-provider") private var authenticatedProvider = ""
     @AppStorage("learner.name") private var learnerName = ""
     @AppStorage("speech.voice") private var savedVoice = FrenchVoice.woman.rawValue
     @AppStorage("speech.pace") private var savedPace = SpeechPace.intermediate.rawValue
@@ -389,9 +387,7 @@ struct ContentView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 settingLabel("OPTIONAL SIGN-IN", icon: "person.crop.circle")
-                Text(authenticatedProvider.isEmpty
-                     ? "Sign-in is optional. You can switch plans without signing in."
-                     : "Signed in with \(authenticatedProvider). Sign-in is not required to switch plans.")
+                Text("Sign-in is paused. You can switch plans without signing in.")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
                 signInWithAppleButton
@@ -506,28 +502,21 @@ struct ContentView: View {
     }
 
     private var signInWithAppleButton: some View {
-        SignInWithAppleButton(.signIn) { request in
-            request.requestedScopes = [.email, .fullName]
-        } onCompletion: { result in
-            switch result {
-            case .success(let authorization):
-                guard authorization.credential is ASAuthorizationAppleIDCredential else {
-                    presentedAlert = PresentedAlert(
-                        title: "Sign-In Failed",
-                        message: "Apple returned an unsupported credential."
-                    )
-                    return
-                }
-                authenticatedProvider = "Apple"
-            case .failure(let error):
-                if (error as? ASAuthorizationError)?.code != .canceled {
-                    presentedAlert = PresentedAlert(title: "Sign-In Failed", message: error.localizedDescription)
-                }
-            }
+        Button {
+            presentedAlert = PresentedAlert(
+                title: "Apple Sign-In is paused",
+                message: "Plan switching is free right now. Enable the Sign in with Apple capability and provisioning profile before turning login back on."
+            )
+        } label: {
+            Label("Continue with Apple", systemImage: "apple.logo")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(colorScheme == .dark ? Color.white : Color.black)
+                .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
         }
-        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-        .frame(height: 50)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .buttonStyle(.plain)
     }
 
     private var signInWithGoogleButton: some View {

@@ -10,7 +10,7 @@ A SwiftUI app for practicing French vocabulary, grammar, and everyday conversati
 - **Situations:** Work through guided French conversations, with English translations for prompts and revealed answers.
 - **Speech:** Hear French vocabulary and lesson content, or use speech input to answer exercises.
 - **Difficulty plans:** Basic is the free default, with 10 words per category, five sentences, and the Avoir lesson. Beginner ($2.99/month) unlocks full word lists, the beginner sentence set, and Avoir/Être lessons. Advanced ($5.99/month) unlocks all content and includes Beginner.
-- **Subscriptions and sign-in:** Subscription IDs and StoreKit code are retained, but subscription checks and purchases are temporarily bypassed. All plans can be selected freely. Apple and Google sign-in buttons are optional; Google needs a real Google iOS OAuth client ID before it can authenticate.
+- **Subscriptions and sign-in:** Subscription IDs and StoreKit code are retained, but subscription checks and purchases are temporarily bypassed. All plans can be selected freely. Apple and Google buttons remain visible as placeholders; login is not active.
 - **Personalized practice:** Basic uses batches of 10. Batches of 20 and 30 remain visible but are disabled on Basic; paid plans can use them. Adjust voice and speech pace in Settings.
 - **Launch screen:** A French-themed splash screen appears before the practice interface.
 
@@ -28,7 +28,7 @@ The app bundle identifier is `com.wittysports.frenchvocabtest`. Create these aut
 - `com.wittysports.frenchvocabtest.beginner.monthly` — $2.99/month
 - `com.wittysports.frenchvocabtest.advanced.monthly` — $5.99/month
 
-The app's StoreKit implementation uses these product IDs when subscription checks are re-enabled. The current build does not request products, make purchases, restore, or verify entitlements. Sign in with Apple requires the matching App ID capability and provisioning profile. Google sign-in is not operational until a Google iOS OAuth client ID and reversed client ID URL scheme are configured.
+The app's StoreKit implementation uses these product IDs when subscription checks are re-enabled. The current build does not request products, make purchases, restore, or verify entitlements. The sign-in buttons are placeholders and do not require provider entitlements or credentials. To enable them later, configure Sign in with Apple in the App ID and provisioning profile, and configure Google with an iOS OAuth client ID and reversed client ID URL scheme.
 
 ## Open and run
 
@@ -66,7 +66,6 @@ French-Vocabulary-Test/
   MyApp.swift                       App entry point and launch screen
   ContentView.swift                 Practice modes, settings, and shared UI
   CommerceStore.swift               StoreKit products, purchases, and entitlements
-  French-Vocabulary-Test.entitlements Sign in with Apple capability
   VocabularyData.swift              Word practice content
   SentenceData.swift                Sentence exercise content
   IrregularVerbData.swift           Irregular-verb lessons and exercises
