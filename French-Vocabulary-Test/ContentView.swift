@@ -2,6 +2,7 @@ import AVFoundation
 import AuthenticationServices
 import Combine
 import Speech
+import StoreKit
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -611,7 +612,7 @@ struct ContentView: View {
                             message: "Add a Google iOS OAuth client ID and its reversed client ID URL scheme to enable Google login."
                         )
                     } label: {
-                        Label("Continue with Google", systemImage: "globe")
+                        Label("Google sign-in (not configured)", systemImage: "globe")
                             .font(.system(size: 15, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
@@ -2693,7 +2694,7 @@ private enum LearningLevel: String, CaseIterable, Identifiable {
         case .basic:
             "Free practice with a small vocabulary set, five sentences, and the Avoir lesson."
         case .beginner:
-            "The Beginner monthly subscription unlocks all current Simple practice content."
+            "The Beginner monthly subscription unlocks larger word lists, the full beginner sentence set, and Avoir and Être."
         case .advanced:
             "The Advanced monthly subscription unlocks all practice content, including Beginner."
         }
