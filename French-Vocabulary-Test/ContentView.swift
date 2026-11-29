@@ -1,4 +1,5 @@
 import AVFoundation
+import AuthenticationServices
 import Combine
 import Speech
 import SwiftUI
@@ -9,8 +10,10 @@ import UIKit
 struct ContentView: View {
     @AppStorage("vocabulary.word-set") private var savedWordSet = "v"
     @AppStorage("vocabulary.auto-speak") private var autoSpeak = true
-    @AppStorage("vocabulary.batch-size") private var batchSize = 20
-    @AppStorage("learning.level") private var savedLearningLevel = LearningLevel.difficult.rawValue
+    @AppStorage("vocabulary.batch-size") private var batchSize = 10
+    @AppStorage("learning.level") private var savedLearningLevel = LearningLevel.basic.rawValue
+    @AppStorage("account.authenticated-provider") private var authenticatedProvider = ""
+    @AppStorage("account.apple-user-id") private var appleUserID = ""
     @AppStorage("learner.name") private var learnerName = ""
     @AppStorage("speech.voice") private var savedVoice = FrenchVoice.woman.rawValue
     @AppStorage("speech.pace") private var savedPace = SpeechPace.intermediate.rawValue
@@ -19,6 +22,9 @@ struct ContentView: View {
     @FocusState private var focusedInput: InputField?
     @StateObject private var speaker = FrenchSpeaker()
     @StateObject private var speechInput = SpeechInput()
+    @StateObject private var commerceStore = CommerceStore()
+    @State private var pendingPaidLevel: LearningLevel?
+    @State private var presentedAlert: PresentedAlert?
 
     @State private var wordSet: WordSet = .verbs
     @State private var direction: Direction = .englishToFrench
@@ -64,15 +70,34 @@ struct ContentView: View {
     @State private var irregularDidFinish = false
     @State private var irregularCorrectCount = 0
     @State private var irregularMissed: [IrregularVerbExercise] = []
-    private var groupSize: Int { [10, 20, 30].contains(batchSize) ? batchSize : 20 }
-    private var learningLevel: LearningLevel { LearningLevel(rawValue: savedLearningLevel) ?? .difficult }
+    private var groupSize: Int {
+        guard learningLevel != .basic else { return 10 }
+        return [10, 20, 30].contains(batchSize) ? batchSize : 10
+    }
+    private var learningLevel: LearningLevel {
+        let savedLevel = LearningLevel(savedValue: savedLearningLevel) ?? .basic
+        guard savedLevel.isPaid else { return .basic }
+        return commerceStore.isEntitlementReady && hasAccess(to: savedLevel) ? savedLevel : .basic
+    }
     private var sentenceExercises: [SentenceExercise] {
-        learningLevel == .simple ? SentenceData.simple : SentenceData.all
+        switch learningLevel {
+        case .basic:
+            Array(SentenceData.simple.prefix(5))
+        case .beginner:
+            SentenceData.simple
+        case .advanced:
+            SentenceData.all
+        }
     }
     private var irregularVerbLessons: [IrregularVerbLesson] {
-        learningLevel == .simple
-            ? IrregularVerbData.all.filter { $0.id == "avoir" || $0.id == "etre" }
-            : IrregularVerbData.all
+        switch learningLevel {
+        case .basic:
+            IrregularVerbData.all.filter { $0.id == "avoir" }
+        case .beginner:
+            IrregularVerbData.all.filter { $0.id == "avoir" || $0.id == "etre" }
+        case .advanced:
+            IrregularVerbData.all
+        }
     }
     private var palette: Palette { Palette(isDark: colorScheme == .dark) }
     private var selectedVoice: FrenchVoice { FrenchVoice(rawValue: savedVoice) ?? .woman }
@@ -135,6 +160,7 @@ struct ContentView: View {
         }
         .onAppear {
             focusedInput = nil
+            verifySavedAppleSignIn()
             selectSet(WordSet(rawValue: savedWordSet) ?? .verbs)
             if sentenceFullOrder.isEmpty {
                 startSentenceGroup(0)
@@ -151,16 +177,48 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 speechInput.cancel()
+            } else {
+                Task { await commerceStore.refreshEntitlements() }
             }
         }
         .onChange(of: savedLearningLevel) { _, _ in
-            sentenceFullOrder = sentenceExercises.shuffled()
-            sentenceGroupIndex = 0
-            startSentenceGroup(0)
-            if let selectedIrregularVerb,
-               !irregularVerbLessons.contains(where: { $0.id == selectedIrregularVerb.id }) {
-                self.selectedIrregularVerb = nil
+            refreshPracticeForLearningLevel()
+        }
+        .onChange(of: commerceStore.activeProductIDs) { _, _ in
+            normalizeSavedLearningLevel()
+            refreshPracticeForLearningLevel()
+        }
+        .onChange(of: commerceStore.isEntitlementReady) { _, isReady in
+            if isReady {
+                normalizeSavedLearningLevel()
+                refreshPracticeForLearningLevel()
             }
+        }
+        .task {
+            await commerceStore.loadProducts()
+            await commerceStore.refreshEntitlements()
+        }
+        .task {
+            await commerceStore.observeTransactions()
+        }
+        .sheet(item: $pendingPaidLevel) { level in
+            paidTierSheet(level)
+        }
+        .onChange(of: commerceStore.errorMessage) { _, message in
+            if let message {
+                presentedAlert = PresentedAlert(title: "Purchase", message: message)
+            }
+        }
+        .alert(item: $presentedAlert) { alert in
+            Alert(
+                title: Text(alert.title),
+                message: Text(alert.message),
+                dismissButton: .default(Text("OK")) {
+                    if alert.title == "Purchase" {
+                        commerceStore.errorMessage = nil
+                    }
+                }
+            )
         }
     }
 
@@ -349,19 +407,19 @@ struct ContentView: View {
             .settingsCard(palette)
 
             VStack(alignment: .leading, spacing: 12) {
-                settingLabel("LEARNING LEVEL", icon: "slider.horizontal.3")
-                Text("Simple uses only avoir and être with easier sentence vocabulary. Your full verb list and situations stay unchanged.")
+                settingLabel("PLAN & DIFFICULTY", icon: "slider.horizontal.3")
+                Text("Basic is free and limited to 10 words per category, 5 sentences, and Avoir. Beginner and Advanced unlock more practice with monthly subscriptions.")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
                 HStack(spacing: 10) {
                     ForEach(LearningLevel.allCases) { level in
                         preferenceOption(
                             title: level.title,
-                            subtitle: level.subtitle,
+                            subtitle: levelSubtitle(level),
                             icon: level.icon,
                             selected: learningLevel == level
                         ) {
-                            savedLearningLevel = level.rawValue
+                            selectLearningLevel(level)
                         }
                     }
                 }
@@ -369,17 +427,41 @@ struct ContentView: View {
             .settingsCard(palette)
 
             VStack(alignment: .leading, spacing: 12) {
+                settingLabel("ACCOUNT & PURCHASES", icon: "person.crop.circle")
+                Text(authenticatedProvider.isEmpty
+                     ? "Sign in with Apple or Google when choosing a paid plan. Sign-in is stored on this device; App Store subscriptions control access."
+                     : "Signed in with \(authenticatedProvider). Subscription access is verified by the App Store.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.muted)
+                Button {
+                    Task { await commerceStore.restorePurchases() }
+                } label: {
+                    Label("Restore purchases", systemImage: "arrow.clockwise")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                }
+                .buttonStyle(.plain)
+                Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
+                    Label("Manage subscriptions", systemImage: "arrow.up.right.square")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.accent)
+                }
+            }
+            .settingsCard(palette)
+
+            VStack(alignment: .leading, spacing: 12) {
                 settingLabel("BATCH SIZE", icon: "rectangle.grid.1x2")
-                Text("Choose how many words or sentences appear in each practice batch.")
+                Text("Choose how many words or sentences appear in each practice batch. Larger batches are available with a paid plan.")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
                 HStack(spacing: 10) {
                     ForEach([10, 20, 30], id: \.self) { size in
                         preferenceOption(
                             title: "\(size)",
-                            subtitle: "per batch",
+                            subtitle: learningLevel == .basic && size > 10 ? "Beginner+" : "per batch",
                             icon: "number",
-                            selected: groupSize == size
+                            selected: groupSize == size,
+                            isDisabled: learningLevel == .basic && size > 10
                         ) {
                             setBatchSize(size)
                         }
@@ -456,6 +538,185 @@ struct ContentView: View {
         }
     }
 
+    private func levelSubtitle(_ level: LearningLevel) -> String {
+        guard let product = commerceStore.products[level.productID] else {
+            return level == .basic ? "Free · limited practice" : level.listPrice
+        }
+        return "\(product.displayPrice) / month"
+    }
+
+    private func hasAccess(to level: LearningLevel) -> Bool {
+        switch level {
+        case .basic:
+            true
+        case .beginner:
+            commerceStore.activeProductIDs.contains(SubscriptionProduct.beginner)
+                || commerceStore.activeProductIDs.contains(SubscriptionProduct.advanced)
+        case .advanced:
+            commerceStore.activeProductIDs.contains(SubscriptionProduct.advanced)
+        }
+    }
+
+    private func selectLearningLevel(_ level: LearningLevel) {
+        guard level.isPaid else {
+            savedLearningLevel = level.rawValue
+            return
+        }
+        if hasAccess(to: level) {
+            savedLearningLevel = level.rawValue
+        } else {
+            pendingPaidLevel = level
+        }
+    }
+
+    private func paidTierSheet(_ level: LearningLevel) -> some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("\(level.title) subscription")
+                    .font(.system(size: 25, weight: .semibold, design: .serif))
+                    .foregroundStyle(palette.ink)
+                Text(level.purchaseDescription)
+                    .font(.system(size: 14))
+                    .foregroundStyle(palette.muted)
+
+                if authenticatedProvider.isEmpty {
+                    SignInWithAppleButton(.signIn) { request in
+                        request.requestedScopes = [.email, .fullName]
+                    } onCompletion: { result in
+                        switch result {
+                        case .success(let authorization):
+                            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                                  credential.identityToken != nil else {
+                                presentedAlert = PresentedAlert(
+                                    title: "Sign-In Failed",
+                                    message: "Apple sign-in completed without a valid identity token."
+                                )
+                                return
+                            }
+                            authenticatedProvider = "Apple"
+                            appleUserID = credential.user
+                        case .failure(let error):
+                            if (error as? ASAuthorizationError)?.code != .canceled {
+                                presentedAlert = PresentedAlert(title: "Sign-In Failed", message: error.localizedDescription)
+                            }
+                        }
+                    }
+                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                    .frame(height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+
+                    Button {
+                        presentedAlert = PresentedAlert(
+                            title: "Google Sign-In isn't configured",
+                            message: "Add a Google iOS OAuth client ID and its reversed client ID URL scheme to enable Google login."
+                        )
+                    } label: {
+                        Label("Continue with Google", systemImage: "globe")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(palette.card)
+                            .foregroundStyle(palette.ink)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    Text("Google login needs a real OAuth client ID; the current value is a placeholder.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.muted)
+                } else {
+                    Label("Signed in with \(authenticatedProvider)", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(palette.good)
+
+                    if hasAccess(to: level) {
+                        Button("Continue with \(level.title)") {
+                            savedLearningLevel = level.rawValue
+                            pendingPaidLevel = nil
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else if let product = commerceStore.products[level.productID] {
+                        Button {
+                            Task {
+                                if await commerceStore.purchase(productID: level.productID) {
+                                    savedLearningLevel = level.rawValue
+                                    pendingPaidLevel = nil
+                                }
+                            }
+                        } label: {
+                            Text("Subscribe · \(product.displayPrice) / month")
+                                .font(.system(size: 15, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Text("This subscription isn't available yet. Configure the product in App Store Connect.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.bad)
+                    }
+                    Text("Subscriptions renew monthly. Sign-in is stored on this device; subscription access is verified by the App Store.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.muted)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(22)
+            .frame(maxWidth: 480, maxHeight: .infinity, alignment: .topLeading)
+            .background(palette.background)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { pendingPaidLevel = nil }
+                }
+            }
+        }
+        .frame(minWidth: 320, minHeight: 360)
+    }
+
+    private func refreshPracticeForLearningLevel() {
+        if learningLevel == .basic && batchSize != 10 {
+            batchSize = 10
+        }
+        fullOrder = words(for: wordSet).shuffled()
+        groupIndex = 0
+        startGroup(0)
+        sentenceFullOrder = sentenceExercises.shuffled()
+        sentenceGroupIndex = 0
+        startSentenceGroup(0)
+        if let selectedIrregularVerb,
+           !irregularVerbLessons.contains(where: { $0.id == selectedIrregularVerb.id }) {
+            self.selectedIrregularVerb = nil
+        }
+    }
+
+    private func normalizeSavedLearningLevel() {
+        guard commerceStore.isEntitlementReady,
+              let savedLevel = LearningLevel(savedValue: savedLearningLevel),
+              savedLevel.isPaid,
+              !hasAccess(to: savedLevel) else { return }
+        savedLearningLevel = LearningLevel.basic.rawValue
+    }
+
+    private func verifySavedAppleSignIn() {
+        guard authenticatedProvider == "Apple", !appleUserID.isEmpty else { return }
+        ASAuthorizationAppleIDProvider().getCredentialState(forUserID: appleUserID) { state, error in
+            Task { @MainActor in
+                if let error {
+                    authenticatedProvider = ""
+                    appleUserID = ""
+                    presentedAlert = PresentedAlert(
+                        title: "Sign-In Status",
+                        message: "Apple sign-in status couldn't be checked: \(error.localizedDescription)"
+                    )
+                } else if state != .authorized {
+                    authenticatedProvider = ""
+                    appleUserID = ""
+                }
+            }
+        }
+    }
+
     private func settingLabel(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
@@ -468,6 +729,7 @@ struct ContentView: View {
         subtitle: String,
         icon: String,
         selected: Bool,
+        isDisabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -480,7 +742,7 @@ struct ContentView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(selected ? palette.accent : palette.muted)
             }
-            .foregroundStyle(selected ? palette.accent : palette.ink)
+            .foregroundStyle(isDisabled ? palette.muted : (selected ? palette.accent : palette.ink))
             .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
             .padding(.horizontal, 13)
             .background(selected ? palette.accent.opacity(colorScheme == .dark ? 0.18 : 0.08) : palette.background)
@@ -491,6 +753,7 @@ struct ContentView: View {
             }
         }
         .buttonStyle(.plain)
+        .disabled(isDisabled)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -2071,10 +2334,20 @@ struct ContentView: View {
     }
 
     private func words(for set: WordSet) -> [VocabWord] {
-        VocabularyData.all.filter { set == .all || $0.category == set.rawValue }
+        let matchingWords = VocabularyData.all.filter { set == .all || $0.category == set.rawValue }
+        guard learningLevel == .basic else { return matchingWords }
+
+        var counts: [String: Int] = [:]
+        return matchingWords.filter { word in
+            let count = counts[word.category, default: 0]
+            guard count < 10 else { return false }
+            counts[word.category] = count + 1
+            return true
+        }
     }
 
     private func setBatchSize(_ size: Int) {
+        guard learningLevel != .basic || size == 10 else { return }
         guard size != batchSize else { return }
         batchSize = size
         groupIndex = 0
@@ -2334,6 +2607,12 @@ struct ContentView: View {
     }
 }
 
+private struct PresentedAlert: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
 private enum InputField: Hashable {
     case name
     case word
@@ -2376,26 +2655,61 @@ private enum PracticeTab: String, CaseIterable, Identifiable {
 }
 
 private enum LearningLevel: String, CaseIterable, Identifiable {
-    case simple
-    case difficult
+    case basic
+    case beginner
+    case advanced
 
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .simple: "Simple"
-        case .difficult: "Difficult"
+    init?(savedValue: String) {
+        switch savedValue {
+        case "basic":
+            self = .basic
+        case "beginner", "simple":
+            self = .beginner
+        case "advanced", "difficult":
+            self = .advanced
+        default:
+            return nil
         }
     }
-    var subtitle: String {
+
+    var id: String { rawValue }
+    var isPaid: Bool { self != .basic }
+    var productID: String {
         switch self {
-        case .simple: "Avoir & être"
-        case .difficult: "Full sentences"
+        case .basic: ""
+        case .beginner: SubscriptionProduct.beginner
+        case .advanced: SubscriptionProduct.advanced
+        }
+    }
+    var listPrice: String {
+        switch self {
+        case .basic: "Free"
+        case .beginner: "$2.99 / month"
+        case .advanced: "$5.99 / month"
+        }
+    }
+    var purchaseDescription: String {
+        switch self {
+        case .basic:
+            "Free practice with a small vocabulary set, five sentences, and the Avoir lesson."
+        case .beginner:
+            "The Beginner monthly subscription unlocks all current Simple practice content."
+        case .advanced:
+            "The Advanced monthly subscription unlocks all practice content, including Beginner."
+        }
+    }
+    var title: String {
+        switch self {
+        case .basic: "Basic"
+        case .beginner: "Beginner"
+        case .advanced: "Advanced"
         }
     }
     var icon: String {
         switch self {
-        case .simple: "leaf"
-        case .difficult: "flame"
+        case .basic: "leaf"
+        case .beginner: "sparkle"
+        case .advanced: "flame"
         }
     }
 }
