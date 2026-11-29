@@ -2,7 +2,6 @@ import AVFoundation
 import AuthenticationServices
 import Combine
 import Speech
-import StoreKit
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -14,7 +13,6 @@ struct ContentView: View {
     @AppStorage("vocabulary.batch-size") private var batchSize = 10
     @AppStorage("learning.level") private var savedLearningLevel = LearningLevel.basic.rawValue
     @AppStorage("account.authenticated-provider") private var authenticatedProvider = ""
-    @AppStorage("account.apple-user-id") private var appleUserID = ""
     @AppStorage("learner.name") private var learnerName = ""
     @AppStorage("speech.voice") private var savedVoice = FrenchVoice.woman.rawValue
     @AppStorage("speech.pace") private var savedPace = SpeechPace.intermediate.rawValue
@@ -23,10 +21,7 @@ struct ContentView: View {
     @FocusState private var focusedInput: InputField?
     @StateObject private var speaker = FrenchSpeaker()
     @StateObject private var speechInput = SpeechInput()
-    @StateObject private var commerceStore = CommerceStore()
-    @State private var pendingPaidLevel: LearningLevel?
     @State private var presentedAlert: PresentedAlert?
-    @State private var paidSheetMessage: String?
 
     @State private var wordSet: WordSet = .verbs
     @State private var direction: Direction = .englishToFrench
@@ -76,11 +71,7 @@ struct ContentView: View {
         guard learningLevel != .basic else { return 10 }
         return [10, 20, 30].contains(batchSize) ? batchSize : 10
     }
-    private var learningLevel: LearningLevel {
-        let savedLevel = LearningLevel(savedValue: savedLearningLevel) ?? .basic
-        guard savedLevel.isPaid else { return .basic }
-        return commerceStore.isEntitlementReady && hasAccess(to: savedLevel) ? savedLevel : .basic
-    }
+    private var learningLevel: LearningLevel { LearningLevel(savedValue: savedLearningLevel) ?? .basic }
     private var sentenceExercises: [SentenceExercise] {
         switch learningLevel {
         case .basic:
@@ -162,7 +153,6 @@ struct ContentView: View {
         }
         .onAppear {
             focusedInput = nil
-            verifySavedAppleSignIn()
             selectSet(WordSet(rawValue: savedWordSet) ?? .verbs)
             if sentenceFullOrder.isEmpty {
                 startSentenceGroup(0)
@@ -179,47 +169,16 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 speechInput.cancel()
-            } else {
-                Task { await commerceStore.refreshEntitlements() }
             }
         }
         .onChange(of: savedLearningLevel) { _, _ in
             refreshPracticeForLearningLevel()
         }
-        .onChange(of: commerceStore.activeProductIDs) { _, _ in
-            normalizeSavedLearningLevel()
-            refreshPracticeForLearningLevel()
-        }
-        .onChange(of: commerceStore.isEntitlementReady) { _, isReady in
-            if isReady {
-                normalizeSavedLearningLevel()
-                refreshPracticeForLearningLevel()
-            }
-        }
-        .task {
-            await commerceStore.loadProducts()
-            await commerceStore.refreshEntitlements()
-        }
-        .task {
-            await commerceStore.observeTransactions()
-        }
-        .sheet(item: $pendingPaidLevel) { level in
-            paidTierSheet(level)
-        }
-        .onChange(of: commerceStore.errorMessage) { _, message in
-            if let message, pendingPaidLevel == nil {
-                presentedAlert = PresentedAlert(title: "Purchase", message: message)
-            }
-        }
         .alert(item: $presentedAlert) { alert in
             Alert(
                 title: Text(alert.title),
                 message: Text(alert.message),
-                dismissButton: .default(Text("OK")) {
-                    if alert.title == "Purchase" {
-                        commerceStore.errorMessage = nil
-                    }
-                }
+                dismissButton: .default(Text("OK"))
             )
         }
     }
@@ -429,25 +388,23 @@ struct ContentView: View {
             .settingsCard(palette)
 
             VStack(alignment: .leading, spacing: 12) {
-                settingLabel("ACCOUNT & PURCHASES", icon: "person.crop.circle")
+                settingLabel("OPTIONAL SIGN-IN", icon: "person.crop.circle")
                 Text(authenticatedProvider.isEmpty
-                     ? "Sign in with Apple to choose a paid plan. Google login is waiting for provider setup; App Store subscriptions control access."
-                     : "Signed in with \(authenticatedProvider). Subscription access is verified by the App Store.")
+                     ? "Sign-in is optional. You can switch plans without signing in."
+                     : "Signed in with \(authenticatedProvider). Sign-in is not required to switch plans.")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
-                Button {
-                    Task { await commerceStore.restorePurchases() }
-                } label: {
-                    Label("Restore purchases", systemImage: "arrow.clockwise")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.accent)
-                }
-                .buttonStyle(.plain)
-                Link(destination: URL(string: "https://apps.apple.com/account/subscriptions")!) {
-                    Label("Manage subscriptions", systemImage: "arrow.up.right.square")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.accent)
-                }
+                signInWithAppleButton
+                signInWithGoogleButton
+                Text("Subscriptions are temporarily paused. Plan switching is free during testing.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.muted)
+                Button("Restore purchases (temporarily disabled)") {}
+                    .font(.system(size: 13, weight: .medium))
+                    .disabled(true)
+                Link("Manage subscriptions", destination: URL(string: "https://apps.apple.com/account/subscriptions")!)
+                    .font(.system(size: 13, weight: .medium))
+                    .disabled(true)
             }
             .settingsCard(palette)
 
@@ -541,148 +498,55 @@ struct ContentView: View {
     }
 
     private func levelSubtitle(_ level: LearningLevel) -> String {
-        guard let product = commerceStore.products[level.productID] else {
-            return level == .basic ? "Free · limited practice" : level.listPrice
-        }
-        return "\(product.displayPrice) / month"
-    }
-
-    private func hasAccess(to level: LearningLevel) -> Bool {
-        switch level {
-        case .basic:
-            true
-        case .beginner:
-            commerceStore.activeProductIDs.contains(SubscriptionProduct.beginner)
-                || commerceStore.activeProductIDs.contains(SubscriptionProduct.advanced)
-        case .advanced:
-            commerceStore.activeProductIDs.contains(SubscriptionProduct.advanced)
-        }
+        level.listPrice
     }
 
     private func selectLearningLevel(_ level: LearningLevel) {
-        guard level.isPaid else {
-            savedLearningLevel = level.rawValue
-            return
-        }
-        if hasAccess(to: level) {
-            savedLearningLevel = level.rawValue
-        } else {
-            paidSheetMessage = nil
-            pendingPaidLevel = level
-        }
+        savedLearningLevel = level.rawValue
     }
 
-    private func paidTierSheet(_ level: LearningLevel) -> some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("\(level.title) subscription")
-                    .font(.system(size: 25, weight: .semibold, design: .serif))
-                    .foregroundStyle(palette.ink)
-                Text(level.purchaseDescription)
-                    .font(.system(size: 14))
-                    .foregroundStyle(palette.muted)
-
-                if authenticatedProvider.isEmpty {
-                    SignInWithAppleButton(.signIn) { request in
-                        request.requestedScopes = [.email, .fullName]
-                    } onCompletion: { result in
-                        switch result {
-                        case .success(let authorization):
-                            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                                  credential.identityToken != nil else {
-                                paidSheetMessage = "Apple sign-in completed without a valid identity token."
-                                return
-                            }
-                            authenticatedProvider = "Apple"
-                            appleUserID = credential.user
-                            paidSheetMessage = nil
-                        case .failure(let error):
-                            if (error as? ASAuthorizationError)?.code != .canceled {
-                                paidSheetMessage = error.localizedDescription
-                            }
-                        }
-                    }
-                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                    .frame(height: 50)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                    Button {
-                        paidSheetMessage = "Add a Google iOS OAuth client ID and its reversed client ID URL scheme to enable Google login."
-                    } label: {
-                        Label("Google sign-in (not configured)", systemImage: "globe")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(palette.card)
-                            .foregroundStyle(palette.ink)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.line, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    Text("Google login needs a real OAuth client ID; the current value is a placeholder.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.muted)
-                } else {
-                    Label("Signed in with \(authenticatedProvider)", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(palette.good)
-
-                    if hasAccess(to: level) {
-                        Button("Continue with \(level.title)") {
-                            savedLearningLevel = level.rawValue
-                            pendingPaidLevel = nil
-                        }
-                        .buttonStyle(.borderedProminent)
-                    } else if let product = commerceStore.products[level.productID] {
-                        Button {
-                            Task {
-                                if await commerceStore.purchase(productID: level.productID) {
-                                    savedLearningLevel = level.rawValue
-                                    pendingPaidLevel = nil
-                                }
-                            }
-                        } label: {
-                            Text("Subscribe · \(product.displayPrice) / month")
-                                .font(.system(size: 15, weight: .semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                        }
-                        .buttonStyle(.borderedProminent)
-                    } else {
-                        Text("This subscription isn't available yet. Configure the product in App Store Connect.")
-                            .font(.system(size: 13))
-                            .foregroundStyle(palette.bad)
-                    }
-                    Text("Subscriptions renew monthly. Sign-in is stored on this device; subscription access is verified by the App Store.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.muted)
+    private var signInWithAppleButton: some View {
+        SignInWithAppleButton(.signIn) { request in
+            request.requestedScopes = [.email, .fullName]
+        } onCompletion: { result in
+            switch result {
+            case .success(let authorization):
+                guard authorization.credential is ASAuthorizationAppleIDCredential else {
+                    presentedAlert = PresentedAlert(
+                        title: "Sign-In Failed",
+                        message: "Apple returned an unsupported credential."
+                    )
+                    return
                 }
-
-                if let paidSheetMessage {
-                    Text(paidSheetMessage)
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let purchaseError = commerceStore.errorMessage {
-                    Text(purchaseError)
-                        .font(.system(size: 12))
-                        .foregroundStyle(palette.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(22)
-            .frame(maxWidth: 480, maxHeight: .infinity, alignment: .topLeading)
-            .background(palette.background)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { pendingPaidLevel = nil }
+                authenticatedProvider = "Apple"
+            case .failure(let error):
+                if (error as? ASAuthorizationError)?.code != .canceled {
+                    presentedAlert = PresentedAlert(title: "Sign-In Failed", message: error.localizedDescription)
                 }
             }
         }
-        .frame(minWidth: 320, minHeight: 360)
+        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        .frame(height: 50)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var signInWithGoogleButton: some View {
+        Button {
+            presentedAlert = PresentedAlert(
+                title: "Google Sign-In isn't configured",
+                message: "Add a Google iOS OAuth client ID and its reversed client ID URL scheme to enable Google login."
+            )
+        } label: {
+            Label("Google sign-in (not configured)", systemImage: "globe")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(palette.card)
+                .foregroundStyle(palette.ink)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func refreshPracticeForLearningLevel() {
@@ -698,33 +562,6 @@ struct ContentView: View {
         if let selectedIrregularVerb,
            !irregularVerbLessons.contains(where: { $0.id == selectedIrregularVerb.id }) {
             self.selectedIrregularVerb = nil
-        }
-    }
-
-    private func normalizeSavedLearningLevel() {
-        guard commerceStore.isEntitlementReady,
-              let savedLevel = LearningLevel(savedValue: savedLearningLevel),
-              savedLevel.isPaid,
-              !hasAccess(to: savedLevel) else { return }
-        savedLearningLevel = LearningLevel.basic.rawValue
-    }
-
-    private func verifySavedAppleSignIn() {
-        guard authenticatedProvider == "Apple", !appleUserID.isEmpty else { return }
-        ASAuthorizationAppleIDProvider().getCredentialState(forUserID: appleUserID) { state, error in
-            Task { @MainActor in
-                if let error {
-                    authenticatedProvider = ""
-                    appleUserID = ""
-                    presentedAlert = PresentedAlert(
-                        title: "Sign-In Status",
-                        message: "Apple sign-in status couldn't be checked: \(error.localizedDescription)"
-                    )
-                } else if state != .authorized {
-                    authenticatedProvider = ""
-                    appleUserID = ""
-                }
-            }
         }
     }
 
@@ -2684,29 +2521,11 @@ private enum LearningLevel: String, CaseIterable, Identifiable {
     }
 
     var id: String { rawValue }
-    var isPaid: Bool { self != .basic }
-    var productID: String {
-        switch self {
-        case .basic: ""
-        case .beginner: SubscriptionProduct.beginner
-        case .advanced: SubscriptionProduct.advanced
-        }
-    }
     var listPrice: String {
         switch self {
         case .basic: "Free"
         case .beginner: "$2.99 / month"
         case .advanced: "$5.99 / month"
-        }
-    }
-    var purchaseDescription: String {
-        switch self {
-        case .basic:
-            "Free practice with a small vocabulary set, five sentences, and the Avoir lesson."
-        case .beginner:
-            "The Beginner monthly subscription unlocks larger word lists, the full beginner sentence set, and Avoir and Être."
-        case .advanced:
-            "The Advanced monthly subscription unlocks all practice content, including Beginner."
         }
     }
     var title: String {

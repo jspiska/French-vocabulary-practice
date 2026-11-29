@@ -10,7 +10,7 @@ A SwiftUI app for practicing French vocabulary, grammar, and everyday conversati
 - **Situations:** Work through guided French conversations, with English translations for prompts and revealed answers.
 - **Speech:** Hear French vocabulary and lesson content, or use speech input to answer exercises.
 - **Difficulty plans:** Basic is the free default, with 10 words per category, five sentences, and the Avoir lesson. Beginner ($2.99/month) unlocks full word lists, the beginner sentence set, and Avoir/Être lessons. Advanced ($5.99/month) unlocks all content and includes Beginner.
-- **Subscriptions and sign-in:** StoreKit manages monthly subscriptions and restores purchases. Paid plan selection requires Sign in with Apple; Google sign-in is shown but needs a real Google iOS OAuth client ID before it can be enabled. Sign-in is device-local and does not sync data.
+- **Subscriptions and sign-in:** Subscription IDs and StoreKit code are retained, but subscription checks and purchases are temporarily bypassed. All plans can be selected freely. Apple and Google sign-in buttons are optional; Google needs a real Google iOS OAuth client ID before it can authenticate.
 - **Personalized practice:** Basic uses batches of 10. Batches of 20 and 30 remain visible but are disabled on Basic; paid plans can use them. Adjust voice and speech pace in Settings.
 - **Launch screen:** A French-themed splash screen appears before the practice interface.
 
@@ -28,7 +28,7 @@ The app bundle identifier is `com.wittysports.frenchvocabtest`. Create these aut
 - `com.wittysports.frenchvocabtest.beginner.monthly` — $2.99/month
 - `com.wittysports.frenchvocabtest.advanced.monthly` — $5.99/month
 
-The app uses StoreKit's localized product prices and verifies entitlements on-device. Purchases cannot be made until the products are configured and available in App Store Connect. Sign in with Apple requires the matching App ID capability and provisioning profile. Google sign-in is not operational until a Google iOS OAuth client ID and reversed client ID URL scheme are configured.
+The app's StoreKit implementation uses these product IDs when subscription checks are re-enabled. The current build does not request products, make purchases, restore, or verify entitlements. Sign in with Apple requires the matching App ID capability and provisioning profile. Google sign-in is not operational until a Google iOS OAuth client ID and reversed client ID URL scheme are configured.
 
 ## Open and run
 
