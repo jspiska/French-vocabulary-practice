@@ -9,7 +9,7 @@ A SwiftUI app for practicing French vocabulary, grammar, and everyday conversati
 - **Irregular verbs:** Study conjugation explanations and examples, listen to forms, then practice with sentences.
 - **Situations:** Work through guided French conversations, with English translations for prompts and revealed answers.
 - **Speech:** Hear French vocabulary and lesson content, or use speech input to answer exercises.
-- **Difficulty plans:** Basic is the free default, with 10 words per category, five sentences, and the Avoir lesson. Beginner ($2.99/month) preserves the former Simple content; Advanced ($5.99/month) unlocks the full content and includes Beginner.
+- **Difficulty plans:** Basic is the free default, with 10 words per category, five sentences, and the Avoir lesson. Beginner ($2.99/month) unlocks full word lists, the beginner sentence set, and Avoir/Être lessons. Advanced ($5.99/month) unlocks all content and includes Beginner.
 - **Subscriptions and sign-in:** StoreKit manages monthly subscriptions and restores purchases. Paid plan selection requires Sign in with Apple; Google sign-in is shown but needs a real Google iOS OAuth client ID before it can be enabled. Sign-in is device-local and does not sync data.
 - **Personalized practice:** Basic uses batches of 10. Batches of 20 and 30 remain visible but are disabled on Basic; paid plans can use them. Adjust voice and speech pace in Settings.
 - **Launch screen:** A French-themed splash screen appears before the practice interface.
@@ -65,6 +65,8 @@ French-Vocabulary-Test.xcodeproj/   Xcode project
 French-Vocabulary-Test/
   MyApp.swift                       App entry point and launch screen
   ContentView.swift                 Practice modes, settings, and shared UI
+  CommerceStore.swift               StoreKit products, purchases, and entitlements
+  French-Vocabulary-Test.entitlements Sign in with Apple capability
   VocabularyData.swift              Word practice content
   SentenceData.swift                Sentence exercise content
   IrregularVerbData.swift           Irregular-verb lessons and exercises

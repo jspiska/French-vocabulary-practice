@@ -15,6 +15,7 @@ final class CommerceStore: ObservableObject {
     @Published var errorMessage: String?
 
     func loadProducts() async {
+        errorMessage = nil
         do {
             let loadedProducts = try await Product.products(for: SubscriptionProduct.all)
             products = Dictionary(uniqueKeysWithValues: loadedProducts.map { ($0.id, $0) })
@@ -54,6 +55,7 @@ final class CommerceStore: ObservableObject {
     }
 
     func purchase(productID: String) async -> Bool {
+        errorMessage = nil
         guard let product = products[productID] else {
             errorMessage = "This subscription isn't available yet. Configure its product in App Store Connect and try again."
             return false
@@ -85,6 +87,7 @@ final class CommerceStore: ObservableObject {
     }
 
     func restorePurchases() async {
+        errorMessage = nil
         do {
             try await AppStore.sync()
             await refreshEntitlements()

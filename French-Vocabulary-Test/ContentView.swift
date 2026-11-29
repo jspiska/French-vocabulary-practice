@@ -26,6 +26,7 @@ struct ContentView: View {
     @StateObject private var commerceStore = CommerceStore()
     @State private var pendingPaidLevel: LearningLevel?
     @State private var presentedAlert: PresentedAlert?
+    @State private var paidSheetMessage: String?
 
     @State private var wordSet: WordSet = .verbs
     @State private var direction: Direction = .englishToFrench
@@ -206,7 +207,7 @@ struct ContentView: View {
             paidTierSheet(level)
         }
         .onChange(of: commerceStore.errorMessage) { _, message in
-            if let message {
+            if let message, pendingPaidLevel == nil {
                 presentedAlert = PresentedAlert(title: "Purchase", message: message)
             }
         }
@@ -430,7 +431,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 12) {
                 settingLabel("ACCOUNT & PURCHASES", icon: "person.crop.circle")
                 Text(authenticatedProvider.isEmpty
-                     ? "Sign in with Apple or Google when choosing a paid plan. Sign-in is stored on this device; App Store subscriptions control access."
+                     ? "Sign in with Apple to choose a paid plan. Google login is waiting for provider setup; App Store subscriptions control access."
                      : "Signed in with \(authenticatedProvider). Subscription access is verified by the App Store.")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
@@ -566,6 +567,7 @@ struct ContentView: View {
         if hasAccess(to: level) {
             savedLearningLevel = level.rawValue
         } else {
+            paidSheetMessage = nil
             pendingPaidLevel = level
         }
     }
@@ -588,17 +590,15 @@ struct ContentView: View {
                         case .success(let authorization):
                             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                                   credential.identityToken != nil else {
-                                presentedAlert = PresentedAlert(
-                                    title: "Sign-In Failed",
-                                    message: "Apple sign-in completed without a valid identity token."
-                                )
+                                paidSheetMessage = "Apple sign-in completed without a valid identity token."
                                 return
                             }
                             authenticatedProvider = "Apple"
                             appleUserID = credential.user
+                            paidSheetMessage = nil
                         case .failure(let error):
                             if (error as? ASAuthorizationError)?.code != .canceled {
-                                presentedAlert = PresentedAlert(title: "Sign-In Failed", message: error.localizedDescription)
+                                paidSheetMessage = error.localizedDescription
                             }
                         }
                     }
@@ -607,10 +607,7 @@ struct ContentView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
 
                     Button {
-                        presentedAlert = PresentedAlert(
-                            title: "Google Sign-In isn't configured",
-                            message: "Add a Google iOS OAuth client ID and its reversed client ID URL scheme to enable Google login."
-                        )
+                        paidSheetMessage = "Add a Google iOS OAuth client ID and its reversed client ID URL scheme to enable Google login."
                     } label: {
                         Label("Google sign-in (not configured)", systemImage: "globe")
                             .font(.system(size: 15, weight: .semibold))
@@ -659,6 +656,19 @@ struct ContentView: View {
                     Text("Subscriptions renew monthly. Sign-in is stored on this device; subscription access is verified by the App Store.")
                         .font(.system(size: 12))
                         .foregroundStyle(palette.muted)
+                }
+
+                if let paidSheetMessage {
+                    Text(paidSheetMessage)
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let purchaseError = commerceStore.errorMessage {
+                    Text(purchaseError)
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.bad)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 0)
